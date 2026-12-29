@@ -57,4 +57,18 @@ describe("Dashboard", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("dash error");
     });
   });
+
+  it.each([
+    [{}, "packets", 3],
+    [{ packets: false }, "messages", 2],
+    [{ packets: false, messages: false, advertisements: false }, "nodes", 0],
+  ])("picks the lead chart for features %j", async (features, lead, others) => {
+    mockDashboardApi();
+    renderWithProviders(<Dashboard />, { config: makeConfig({ features }) });
+    expect(await screen.findByTestId("dashboard-lead")).toHaveAttribute(
+      "data-lead",
+      lead,
+    );
+    expect(screen.queryAllByTestId("dashboard-compact")).toHaveLength(others);
+  });
 });
