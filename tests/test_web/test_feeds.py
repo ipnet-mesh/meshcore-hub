@@ -90,9 +90,9 @@ class TestFeedsAliasProxy:
         assert response.status_code == 200
 
     def test_alias_404_when_feeds_disabled(
-        self, web_app, client, mock_http_client, monkeypatch
+        self, web_app, client, mock_http_client, patch_state
     ):
-        monkeypatch.setattr(
+        patch_state(
             web_app.state,
             "features",
             {**web_app.state.features, "feeds": False},
@@ -101,10 +101,10 @@ class TestFeedsAliasProxy:
         assert response.status_code == 404
 
     def test_alias_503_in_maintenance(
-        self, web_app, client, mock_http_client, monkeypatch
+        self, web_app, client, mock_http_client, patch_state
     ):
         """The alias shares the proxy helper, so maintenance mode gates it."""
-        monkeypatch.setattr(web_app.state, "system_maintenance", True)
+        patch_state(web_app.state, "system_maintenance", True)
         response = client.get("/feeds/messages.xml")
         assert response.status_code == 503
         assert response.json()["code"] == "MAINTENANCE"
@@ -122,9 +122,9 @@ class TestFeedAutodiscovery:
         assert "Test Network — Public Messages (RSS)" in html
 
     def test_spa_head_omits_links_when_feeds_disabled(
-        self, web_app, client, monkeypatch
+        self, web_app, client, patch_state
     ):
-        monkeypatch.setattr(
+        patch_state(
             web_app.state,
             "features",
             {**web_app.state.features, "feeds": False},
@@ -132,10 +132,10 @@ class TestFeedAutodiscovery:
         html = client.get("/").text
         assert 'rel="alternate"' not in html
 
-    def test_spa_head_gates_per_feed(self, web_app, client, monkeypatch):
+    def test_spa_head_gates_per_feed(self, web_app, client, patch_state):
         """With the messages page disabled, its feed link is omitted but
         the other feeds are still advertised."""
-        monkeypatch.setattr(
+        patch_state(
             web_app.state,
             "features",
             {**web_app.state.features, "messages": False},
