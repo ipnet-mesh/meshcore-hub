@@ -370,7 +370,7 @@ export function PacketGroupDetail() {
       {group && (
         <>
           {group.redacted && <RedactedNotice />}
-          <div className="card bg-base-100 shadow-sm">
+          <div className="card surface">
             <div className="card-body">
               <DefinitionGrid>
                 <Field label={t("common.time")}>
@@ -453,7 +453,7 @@ export function PacketGroupDetail() {
                             displayName
                           )}
                           {recs.length > 1 && (
-                            <span className="text-xs opacity-50 ml-1">
+                            <span className="text-xs opacity-70 ml-1">
                               ({formatNumber(recs.length)}{" "}
                               {t("packets.reception_plural")})
                             </span>
@@ -560,7 +560,7 @@ export function PacketGroupDetail() {
           <div
             ref={popoverRef}
             data-testid="path-nodes-popover"
-            className="absolute z-[1000] w-64 max-w-[90vw] max-h-[60vh] overflow-y-auto bg-base-100 rounded-box shadow-lg border border-base-300"
+            className="absolute z-[800] w-64 max-w-[90vw] max-h-[60vh] overflow-y-auto surface-floating"
             style={{
               left: popoverPos?.left ?? -9999,
               top: popoverPos?.top ?? -9999,
@@ -588,7 +588,7 @@ export function PacketGroupDetail() {
                   <Loading />
                 </div>
               ) : popoverNodes.length === 0 ? (
-                <div className="px-3 py-4 text-sm opacity-60 text-center">
+                <div className="px-3 py-4 text-sm opacity-70 text-center">
                   {t("packets.path_no_nodes")}
                 </div>
               ) : (
@@ -602,7 +602,7 @@ export function PacketGroupDetail() {
                         className="flex flex-col items-start gap-0"
                       >
                         <span className="text-sm">{resolveNodeName(n)}</span>
-                        <span className="font-mono text-xs opacity-50">
+                        <span className="font-mono text-xs opacity-70">
                           {truncateKey(n.public_key, 16)}
                         </span>
                       </Link>

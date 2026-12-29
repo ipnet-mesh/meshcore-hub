@@ -1,10 +1,11 @@
-import { type ComponentType, type SVGProps } from "react";
+import { type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import { ErrorAlert, Loading } from "@/components/Alerts";
 import { ActivityChart } from "@/components/charts/Charts";
+import { MeshBackdrop } from "@/components/MeshBackdrop";
 import { StatCard } from "@/components/StatCard";
 import {
   IconAdvertisements,
@@ -31,6 +32,7 @@ import {
 import { useAppConfig, useFeatures } from "@/context/AppConfigContext";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import type { RadioConfigDisplay } from "@/types/config";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
@@ -52,48 +54,80 @@ interface ActivitySeries {
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
-function NavCard({
-  href,
-  icon: Icon,
-  label,
-  colorVar,
-}: {
+interface NavTileItem {
+  feature: string;
   href: string;
   icon: IconComponent;
   label: string;
   colorVar: string;
+}
+
+/** Sections shown as large tiles; disabled ones are backfilled in nav order. */
+const PRIMARY_SECTIONS = ["dashboard", "nodes", "messages", "map"];
+
+function splitNavItems(items: NavTileItem[]): {
+  primary: NavTileItem[];
+  secondary: NavTileItem[];
+} {
+  const preferred = items.filter((i) => PRIMARY_SECTIONS.includes(i.feature));
+  const rest = items.filter((i) => !PRIMARY_SECTIONS.includes(i.feature));
+  const missing = PRIMARY_SECTIONS.length - preferred.length;
+  return {
+    primary: [...preferred, ...rest.slice(0, missing)],
+    secondary: rest.slice(missing),
+  };
+}
+
+function PrimaryTile({
+  item: { href, icon: Icon, label, colorVar },
+  className = "",
+}: {
+  item: NavTileItem;
+  className?: string;
 }) {
   return (
     <Link
       to={href}
       data-testid="hero-card"
       data-hero-href={href}
-      className="w-20 h-20 sm:w-[6.75rem] sm:h-[6.75rem]
-        border border-base-content/20 rounded-box
-        hover:scale-105 hover:border-base-content/40
-        transition-all duration-200 ease-out
-        flex flex-col items-center justify-center gap-2
-        bg-base-200/50 hover:bg-base-200
-        group"
+      data-hero-size="large"
+      className={`nav-tile rounded-box flex min-h-28 sm:min-h-36 p-4 sm:p-5 ${className}`}
+      style={{ "--panel-color": `var(${colorVar})` } as CSSProperties}
     >
-      <span
-        className="w-7 h-7 sm:w-9 sm:h-9 flex items-center justify-center"
-        style={{ color: `var(${colorVar})` }}
-      >
-        <Icon className="w-full h-full" />
-      </span>
-      <span className="text-xs sm:text-sm font-medium text-base-content">
+      <span className="relative z-10 text-lg sm:text-xl font-semibold tracking-tight">
         {label}
       </span>
+      <Icon className="nav-tile-icon" />
     </Link>
   );
 }
 
-function RadioTiles({ rc }: { rc?: RadioConfigDisplay }) {
+function SecondaryTile({
+  item: { href, icon: Icon, label, colorVar },
+}: {
+  item: NavTileItem;
+}) {
+  return (
+    <Link
+      to={href}
+      data-testid="hero-card"
+      data-hero-href={href}
+      className="surface surface-interactive flex flex-1 basis-36 items-center gap-3 p-3"
+      style={{ "--panel-color": `var(${colorVar})` } as CSSProperties}
+    >
+      <span className="icon-chip w-9 h-9 p-2">
+        <Icon className="w-full h-full" />
+      </span>
+      <span className="font-medium">{label}</span>
+    </Link>
+  );
+}
+
+function RadioSpec({ rc }: { rc?: RadioConfigDisplay }) {
   const { t } = useTranslation();
   if (!rc) return null;
 
-  const tiles = [
+  const rows = [
     { icon: IconSettings, label: t("links.profile"), value: rc.profile },
     { icon: IconFrequency, label: t("home.frequency"), value: rc.frequency },
     { icon: IconBandwidth, label: t("home.bandwidth"), value: rc.bandwidth },
@@ -108,28 +142,25 @@ function RadioTiles({ rc }: { rc?: RadioConfigDisplay }) {
       value: rc.coding_rate,
     },
     { icon: IconTxPower, label: t("home.tx_power"), value: rc.tx_power },
-  ].filter((tile) => tile.value);
+  ].filter((row) => row.value);
 
-  if (tiles.length === 0) return null;
+  if (rows.length === 0) return null;
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-      {tiles.map(({ icon: Icon, label, value }) => (
+    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-10">
+      {rows.map(({ icon: Icon, label, value }) => (
         <div
           key={label}
-          className="flex flex-col items-center justify-center gap-1.5 p-3
-            border border-base-content/10 rounded-box text-center"
+          className="flex items-center gap-3 py-3 border-t border-hairline"
         >
-          <span className="radio-tile-icon w-6 h-6">
-            <Icon className="w-full h-full" />
-          </span>
-          <span className="text-xs opacity-70 leading-tight">{label}</span>
-          <span className="text-sm font-semibold leading-tight">
+          <Icon className="radio-tile-icon w-5 h-5 shrink-0" />
+          <dt className="text-sm opacity-70">{label}</dt>
+          <dd className="ml-auto text-right font-semibold tabular-nums">
             {String(value)}
-          </span>
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }
 
@@ -138,17 +169,13 @@ export function HomePage() {
   const config = useAppConfig();
   const features = useFeatures();
   usePageTitle();
+  useThemeColors();
 
   const networkName = config.network_name || "MeshCore Network";
   const logoUrl = config.logo_url || "/static/img/logo.svg";
   const logoInvertLight = config.logo_invert_light !== false;
   const customPages = config.custom_pages || [];
 
-  const showStats =
-    features.nodes !== false ||
-    features.advertisements !== false ||
-    features.messages !== false ||
-    features.packets !== false;
   const showAdvertSeries = features.advertisements !== false;
   const showMessageSeries = features.messages !== false;
   const showActivityChart = showAdvertSeries || showMessageSeries;
@@ -200,13 +227,7 @@ export function HomePage() {
   if (error) return <ErrorAlert message={error} />;
   if (!stats) return null;
 
-  const navItems: {
-    feature: string;
-    href: string;
-    icon: IconComponent;
-    label: string;
-    colorVar: string;
-  }[] = [
+  const navItems: NavTileItem[] = [
     {
       feature: "dashboard",
       href: "/dashboard",
@@ -272,171 +293,193 @@ export function HomePage() {
     },
   ];
 
+  const { primary, secondary } = splitNavItems(
+    navItems.filter((item) => features[item.feature] !== false),
+  );
+
+  const counters = [
+    {
+      feature: "nodes",
+      icon: IconNodes,
+      color: "nodes",
+      title: t("entities.nodes"),
+      value: stats.total_nodes,
+      description: t("home.all_discovered_nodes"),
+    },
+    {
+      feature: "advertisements",
+      icon: IconAdvertisements,
+      color: "adverts",
+      title: t("entities.advertisements"),
+      value: stats.advertisements_7d,
+      description: t("time.last_7_days"),
+    },
+    {
+      feature: "messages",
+      icon: IconMessages,
+      color: "messages",
+      title: t("entities.messages"),
+      value: stats.messages_7d,
+      description: t("time.last_7_days"),
+    },
+    {
+      feature: "packets",
+      icon: IconPackets,
+      color: "packets",
+      title: t("entities.packets"),
+      value: stats.packets_7d,
+      description: t("time.last_n_days", { n: stats.packets_window_days }),
+    },
+  ].filter((counter) => features[counter.feature] !== false);
+
+  const counterCols =
+    ["", "", "", "lg:grid-cols-3", "lg:grid-cols-4"][counters.length] ?? "";
+  const showPages = features.pages !== false && customPages.length > 0;
+
   return (
     <>
-      <div
-        className={`${showStats ? "grid grid-cols-1 lg:grid-cols-3 gap-6" : ""} bg-base-100 rounded-box shadow-xl p-6`}
-      >
-        <div
-          className={`flex flex-col ${showStats ? "lg:col-span-2" : ""}`}
-        >
-          <div className="flex flex-col items-center text-center flex-1">
-            <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-8">
-              <img
-                src={logoUrl}
-                alt={networkName}
-                className={`theme-logo ${logoInvertLight ? "theme-logo--invert-light" : ""} h-24 w-24 sm:h-36 sm:w-36`}
-              />
-              <div className="flex flex-col justify-center">
-                <h1 className="hero-title text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight">
-                  {networkName}
-                </h1>
-                {config.network_city && config.network_country && (
-                  <p className="text-lg sm:text-2xl opacity-70 mt-2">
-                    {config.network_city}, {config.network_country}
-                  </p>
-                )}
-              </div>
+      <section className="relative isolate pt-6 pb-10 sm:pt-12 sm:pb-14">
+        <MeshBackdrop />
+        <div className="relative z-10 lg:max-w-[68%]">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-8">
+            <img
+              src={logoUrl}
+              alt={networkName}
+              className={`theme-logo ${logoInvertLight ? "theme-logo--invert-light" : ""} h-20 w-20 sm:h-32 sm:w-32 shrink-0`}
+            />
+            <div className="min-w-0">
+              <h1 className={`hero-title ${networkName.length > 24 ? "text-[clamp(2rem,4vw,3.25rem)]" : "text-[clamp(2.5rem,6vw,5rem)]"} font-bold leading-[1.02] text-balance [overflow-wrap:anywhere]`}>
+                {networkName}
+              </h1>
+              {config.network_city && config.network_country && (
+                <p className="text-lg sm:text-2xl opacity-70 mt-2">
+                  {config.network_city}, {config.network_country}
+                </p>
+              )}
             </div>
-            <div className="flex-1 flex items-center justify-center w-full">
-              <p className="py-6 max-w-[90%] sm:max-w-[70%]">
-                {config.network_welcome_text ||
-                  t("home.welcome_default", { network_name: networkName })}
-              </p>
-            </div>
-            <div
-              className="flex flex-wrap justify-center justify-items-center gap-2
-                sm:grid sm:grid-cols-4 min-[1536px]:grid-cols-8
-                sm:gap-3 min-[1536px]:gap-2"
-            >
-              {navItems
-                .filter((item) => features[item.feature] !== false)
-                .map((item) => (
-                  <NavCard
-                    key={item.href}
-                    href={item.href}
-                    icon={item.icon}
-                    label={item.label}
-                    colorVar={item.colorVar}
-                  />
-                ))}
-            </div>
-            {features.pages !== false && customPages.length > 0 && (
-              <div className="flex flex-wrap justify-center gap-3 mt-4">
-                {customPages.slice(0, 3).map((page) => (
-                  <Link
-                    key={page.slug}
-                    to={page.url}
-                    className="btn btn-outline border-base-content/20"
-                  >
-                    <IconPage className="h-5 w-5 mr-2" />
-                    {page.title}
-                  </Link>
-                ))}
-              </div>
-            )}
           </div>
+          <p className="mt-6 sm:mt-8 max-w-[60ch] text-base sm:text-lg leading-relaxed text-pretty">
+            {config.network_welcome_text ||
+              t("home.welcome_default", { network_name: networkName })}
+          </p>
+          {showPages && (
+            <div className="flex flex-wrap gap-3 mt-6">
+              {customPages.slice(0, 3).map((page) => (
+                <Link
+                  key={page.slug}
+                  to={page.url}
+                  className="btn bg-base-100 border-hairline font-medium"
+                >
+                  <IconPage className="h-5 w-5" />
+                  {page.title}
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
-        {showStats && (
-          <div className="flex flex-col gap-4">
-            {features.nodes !== false && (
-              <StatCard
-                icon={<IconNodes className="h-8 w-8" />}
-                color={getPageColor("nodes")}
-                title={t("entities.nodes")}
-                value={stats.total_nodes}
-                description={t("home.all_discovered_nodes")}
+      </section>
+
+      {counters.length > 0 && (
+        <section
+          className={`grid ${counters.length > 1 ? "grid-cols-2" : ""} ${counterCols} gap-x-4 gap-y-8 mb-10 sm:mb-14`}
+        >
+          {counters.map(({ icon: Icon, color, title, value, description }) => (
+            <StatCard
+              key={color}
+              variant="strip"
+              icon={<Icon className="h-5 w-5" />}
+              color={getPageColor(color)}
+              title={title}
+              value={value}
+              description={description}
+            />
+          ))}
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {primary.length > 0 && (
+          <div
+            className={`grid grid-cols-2 gap-4 ${showActivityChart ? "lg:col-span-5" : "lg:col-span-12 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none"}`}
+          >
+            {primary.map((item, i) => (
+              <PrimaryTile
+                key={item.href}
+                item={item}
+                className={
+                  primary.length % 2 === 1 && i === primary.length - 1
+                    ? `col-span-2 ${showActivityChart ? "" : "lg:col-span-1"}`
+                    : ""
+                }
               />
-            )}
-            {features.advertisements !== false && (
-              <StatCard
-                icon={<IconAdvertisements className="h-8 w-8" />}
-                color={getPageColor("adverts")}
-                title={t("entities.advertisements")}
-                value={stats.advertisements_7d}
-                description={t("time.last_7_days")}
-              />
-            )}
-            {features.messages !== false && (
-              <StatCard
-                icon={<IconMessages className="h-8 w-8" />}
-                color={getPageColor("messages")}
-                title={t("entities.messages")}
-                value={stats.messages_7d}
-                description={t("time.last_7_days")}
-              />
-            )}
-            {features.packets !== false && (
-              <StatCard
-                icon={<IconPackets className="h-8 w-8" />}
-                color={getPageColor("packets")}
-                title={t("entities.packets")}
-                value={stats.packets_7d}
-                description={t("time.last_n_days", {
-                  n: stats.packets_window_days,
-                })}
-              />
-            )}
+            ))}
           </div>
         )}
-      </div>
-
-      <div
-        className={`grid grid-cols-1 md:grid-cols-2 ${showRadioPanel && showMembersPanel && showActivityChart ? "lg:grid-cols-3" : ""} gap-6 mt-6`}
-      >
-        {showRadioPanel && (
-          <div className="card bg-base-100 shadow-xl">
-            <div className="card-body">
-              <h2 className="card-title">
-                <IconInfo className="h-6 w-6" />
-                {t("home.network_info")}
-              </h2>
-              <div className="mt-2">
-                <RadioTiles rc={config.network_radio_config} />
-              </div>
-            </div>
+        {secondary.length > 0 && (
+          <div className="flex flex-wrap gap-4 lg:order-1 lg:col-span-12">
+            {secondary.map((item) => (
+              <SecondaryTile key={item.href} item={item} />
+            ))}
           </div>
         )}
-
-        {showMembersPanel && (
-          <div className="card bg-base-100 shadow-xl">
-            <div className="card-body">
-              <h2 className="card-title">
-                <IconMembers className="h-6 w-6" />
-                {t("entities.members")}
-              </h2>
-              <div className="grid grid-cols-1 gap-4 mt-2">
-                <StatCard
-                  icon={<IconAntenna className="h-6 w-6" />}
-                  color={getPageColor("members")}
-                  title={t("members_page.operators")}
-                  value={stats.total_operators ?? 0}
-                />
-                <StatCard
-                  icon={<IconUsers className="h-6 w-6" />}
-                  color={getPageColor("members")}
-                  title={t("members_page.members")}
-                  value={stats.total_members ?? 0}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
         {showActivityChart && (
-          <div className="card bg-base-100 shadow-xl">
+          <div
+            className={`card surface min-w-0 ${primary.length > 0 ? "lg:col-span-7" : "lg:col-span-12"}`}
+          >
             <div className="card-body">
               <h2 className="card-title">
-                <IconChart className="h-6 w-6" />
+                <IconChart className="h-5 w-5 opacity-70" />
                 {t("home.network_activity")}
               </h2>
-              <p className="text-sm opacity-70 mb-2">
+              <p className="text-sm opacity-70 grow-0">
                 {t("time.activity_per_day_last_7_days")}
               </p>
               <ActivityChart
                 advertData={showAdvertSeries ? advertActivity : null}
                 messageData={showMessageSeries ? messageActivity : null}
+                className="relative h-56 lg:h-auto lg:min-h-52 lg:flex-1"
               />
+            </div>
+          </div>
+        )}
+        {showRadioPanel && (
+          <div
+            className={`card surface lg:order-2 ${showMembersPanel ? "lg:col-span-8" : "lg:col-span-12"}`}
+          >
+            <div className="card-body">
+              <h2 className="card-title mb-2">
+                <IconInfo className="h-5 w-5 opacity-70" />
+                {t("home.network_info")}
+              </h2>
+              <RadioSpec rc={config.network_radio_config} />
+            </div>
+          </div>
+        )}
+        {showMembersPanel && (
+          <div
+            className={`card surface lg:order-3 ${showRadioPanel ? "lg:col-span-4" : "lg:col-span-12"}`}
+          >
+            <div className="card-body">
+              <h2 className="card-title mb-2">
+                <IconMembers className="h-5 w-5 opacity-70" />
+                {t("entities.members")}
+              </h2>
+              <div className="grid grid-cols-2 gap-4 my-auto">
+                <StatCard
+                  variant="strip"
+                  icon={<IconAntenna className="h-5 w-5" />}
+                  color={getPageColor("members")}
+                  title={t("members_page.operators")}
+                  value={stats.total_operators ?? 0}
+                />
+                <StatCard
+                  variant="strip"
+                  icon={<IconUsers className="h-5 w-5" />}
+                  color={getPageColor("members")}
+                  title={t("members_page.members")}
+                  value={stats.total_members ?? 0}
+                />
+              </div>
             </div>
           </div>
         )}

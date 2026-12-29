@@ -494,10 +494,10 @@ export function MapPage() {
         </div>
       )}
 
-      <div className="card bg-base-100 shadow-xl">
+      <div className="card surface">
         <div className="card-body p-2">
           <div
-            className={showLabels ? "show-labels" : undefined}
+            className={`isolate rounded-field overflow-hidden ${showLabels ? "show-labels" : ""}`}
             style={{ height: "calc(100vh - 300px)", minHeight: "400px" }}
           >
             <MapContainer

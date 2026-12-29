@@ -359,7 +359,7 @@ export function Advertisements() {
                 return (
                   <div
                     key={`${ad.public_key}-${ad.received_at}-${idx}`}
-                    className={`card bg-base-100 shadow-sm block ${detailUrl ? "cursor-pointer" : ""}`}
+                    className={`card surface block ${detailUrl ? "surface-interactive cursor-pointer" : ""}`}
                     onClick={
                       detailUrl ? () => navigate(detailUrl) : undefined
                     }
@@ -398,8 +398,8 @@ export function Advertisements() {
             )}
           </div>
 
-          <div className="hidden lg:block overflow-x-auto overflow-y-visible bg-base-100 rounded-box shadow-sm">
-            <table className="table table-zebra">
+          <div className="hidden lg:block overflow-x-auto overflow-y-visible surface">
+            <table className="table">
               <thead>
                 <tr>
                   <SortableTableHeader

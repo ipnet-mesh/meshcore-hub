@@ -11,14 +11,14 @@ export function Navbar() {
   const items = useNavItems("h-4 w-4");
   const logoClass = `theme-logo${
     config.logo_invert_light ? " theme-logo--invert-light" : ""
-  } h-6 w-6 mr-2`;
+  } h-6 w-6 mr-2 shrink-0`;
 
   return (
-    <div className="navbar bg-base-100 shadow-lg">
+    <div className="navbar app-navbar">
       <div className="navbar-start">
-        <NavLink to="/" end className="btn btn-ghost text-xl">
+        <NavLink to="/" end className="btn btn-ghost text-lg font-semibold tracking-tight max-w-full flex-nowrap justify-start">
           <img src={config.logo_url} alt={config.network_name} className={logoClass} />
-          {config.network_name}
+          <span className="truncate">{config.network_name}</span>
         </NavLink>
       </div>
       <div className="navbar-center hidden lg:flex">
@@ -66,7 +66,7 @@ export function Navbar() {
           <ul
             tabIndex={0}
             data-testid="mobile-nav-menu"
-            className="dropdown-content menu z-50 p-2 shadow bg-base-100 rounded-box w-56 mt-3"
+            className="dropdown-content menu z-50 p-2 surface-floating w-56 mt-3"
           >
             <MobileNav />
           </ul>

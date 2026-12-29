@@ -26,6 +26,7 @@ import {
   useAppConfig,
 } from "@/context/AppConfigContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
 import {
@@ -35,6 +36,20 @@ import {
   type BreakdownBucket,
 } from "@/utils/charts";
 import { formatNumber, useFormatDateTime } from "@/utils/format";
+
+interface Trend {
+  key: string;
+  enabled: boolean;
+  colorVar: string;
+  icon: ReactNode;
+  title: string;
+  subtitle: string;
+  value: number;
+  data: ActivitySeries | null;
+  label: string;
+  borderColor: string;
+  backgroundColor: string;
+}
 
 interface DashboardStats {
   total_nodes: number;
@@ -124,13 +139,6 @@ function qualityColor(quality: string | null): string {
   return QUALITY_COLORS[quality ?? ""] ?? QUALITY_COLORS.no_coverage;
 }
 
-function gridCols(count: number): string {
-  if (count === 2) return "sm:grid-cols-2";
-  if (count === 3) return "sm:grid-cols-2 lg:grid-cols-3";
-  if (count === 4) return "sm:grid-cols-2 lg:grid-cols-4";
-  return "";
-}
-
 function panelStyle(colorVar: string): CSSProperties {
   return { "--panel-color": `var(${colorVar})` } as CSSProperties;
 }
@@ -141,6 +149,7 @@ function ChartCard({
   title,
   subtitle,
   value,
+  className = "",
   children,
 }: {
   colorVar: string;
@@ -148,25 +157,28 @@ function ChartCard({
   title: string;
   subtitle: string;
   value?: number;
+  className?: string;
   children?: ReactNode;
 }) {
   return (
     <div
-      className="card bg-base-100 shadow-xl panel-accent"
+      className={`card surface min-w-0 ${className}`}
       style={panelStyle(colorVar)}
     >
       <div className="card-body">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="card-title text-base">
-              {icon}
+              {icon && (
+                <span className="text-[var(--panel-color)]">{icon}</span>
+              )}
               {title}
             </h2>
-            <p className="text-xs opacity-80">{subtitle}</p>
+            <p className="text-xs opacity-70">{subtitle}</p>
           </div>
           {value !== undefined && (
             <div
-              className="text-3xl font-bold leading-none"
+              className="text-3xl font-semibold tabular-nums leading-none"
               style={{ color: `var(${colorVar})` }}
             >
               {formatNumber(value)}
@@ -176,6 +188,67 @@ function ChartCard({
         {children}
       </div>
     </div>
+  );
+}
+
+/** Number and label beside a small axis-free trend line. */
+function CompactTrendCard({ trend }: { trend: Trend }) {
+  return (
+    <div
+      className="card surface min-w-0 flex-1"
+      data-testid="dashboard-compact"
+      style={panelStyle(trend.colorVar)}
+    >
+      <div className="card-body p-5 flex-row items-center gap-4">
+        <div className="shrink-0">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <span className="text-[var(--panel-color)]">{trend.icon}</span>
+            {trend.title}
+          </h2>
+          <div className="text-3xl font-semibold tabular-nums leading-none text-[var(--panel-color)] my-2">
+            {formatNumber(trend.value)}
+          </div>
+          <p className="text-xs opacity-70">{trend.subtitle}</p>
+        </div>
+        <div className="flex-1 min-w-0">
+          <TrendLineChart
+            data={trend.data}
+            label={trend.label}
+            borderColor={trend.borderColor}
+            backgroundColor={trend.backgroundColor}
+            compact
+            className="h-20"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BreakdownLegend({
+  buckets,
+  colors,
+}: {
+  buckets: BreakdownBucket[] | null | undefined;
+  colors: string[];
+}) {
+  const total = buckets?.reduce((sum, b) => sum + b.count, 0) ?? 0;
+  if (!buckets || total === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      {buckets.map((b, i) => (
+        <li key={b.label} className="flex items-center gap-1.5">
+          <span
+            className="w-2.5 h-2.5 rounded-sm"
+            style={{ background: colors[i % colors.length] }}
+          ></span>
+          {b.label}
+          <span className="opacity-70 tabular-nums">
+            {((b.count / total) * 100).toFixed(1)}%
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -194,7 +267,7 @@ function RoutesHealth({ routes }: { routes: RouteOverviewItem[] }) {
   const hidden = sorted.length - visible.length;
 
   return (
-    <div className="space-y-2">
+    <div className="divide-y divide-hairline">
       {visible.map((route, i) => {
         const history = route.history || [];
         const averageTier =
@@ -205,16 +278,16 @@ function RoutesHealth({ routes }: { routes: RouteOverviewItem[] }) {
         return (
           <div
             key={`${route.from_label}->${route.to_label}-${i}`}
-            className="flex items-center gap-2"
+            className="flex items-center gap-3 py-2.5"
           >
             <span
-              className="flex-1 min-w-0 truncate text-sm"
+              className="flex-1 min-w-0 truncate"
               title={`${route.from_label} \u2192 ${route.to_label}`}
             >
               {route.from_label} <span className="opacity-50">→</span>{" "}
               {route.to_label}
             </span>
-            <div className="flex gap-0.5 flex-shrink-0">
+            <div className="flex gap-1 flex-shrink-0">
               {history.map((entry) => (
                 <div
                   key={entry.date}
@@ -246,6 +319,7 @@ export function DashboardPage() {
   const config = useAppConfig();
   const { formatDateTime } = useFormatDateTime();
   usePageTitle("entities.dashboard");
+  useThemeColors();
 
   const features = config.features ?? {};
   const showNodes = features.nodes !== false;
@@ -419,164 +493,203 @@ export function DashboardPage() {
     routesOverview.routes &&
     routesOverview.routes.length
   );
-  const visibleChartCount =
-    (showNodes ? 1 : 0) +
-    (showAdverts ? 1 : 0) +
-    (showMessages ? 1 : 0) +
-    (showPackets ? 1 : 0);
-  const bottomCount = (showAdverts ? 1 : 0) + (showMessages ? 1 : 0);
+  const showRouteCards = showRoutes && hasRoutes;
 
   const ads = recentActivity.recent_advertisements ?? [];
   const channelEntries = Object.entries(recentActivity.channel_messages ?? {});
+
+  // In order of preference for the lead chart
+  const trends: Trend[] = [
+    {
+      key: "packets",
+      enabled: showPackets,
+      colorVar: "--color-packets",
+      icon: <IconPackets className="h-5 w-5" />,
+      title: t("entities.packets"),
+      subtitle: t("time.per_day_last_n_days", {
+        n: data.packetActivity?.days ?? 7,
+      }),
+      value: stats.packets_7d,
+      data: data.packetActivity,
+      label: t("entities.packets"),
+      borderColor: ChartColors.packets,
+      backgroundColor: ChartColors.packetsFill,
+    },
+    {
+      key: "messages",
+      enabled: showMessages,
+      colorVar: "--color-messages",
+      icon: <IconMessages className="h-5 w-5" />,
+      title: t("entities.messages"),
+      subtitle: t("time.per_day_last_7_days"),
+      value: stats.messages_7d,
+      data: data.messageActivity,
+      label: t("entities.messages"),
+      borderColor: ChartColors.messages,
+      backgroundColor: ChartColors.messagesFill,
+    },
+    {
+      key: "adverts",
+      enabled: showAdverts,
+      colorVar: "--color-adverts",
+      icon: <IconAdvertisements className="h-5 w-5" />,
+      title: t("entities.advertisements"),
+      subtitle: t("time.per_day_last_7_days"),
+      value: stats.advertisements_7d,
+      data: data.advertActivity,
+      label: t("entities.advertisements"),
+      borderColor: ChartColors.adverts,
+      backgroundColor: ChartColors.advertsFill,
+    },
+    {
+      key: "nodes",
+      enabled: showNodes,
+      colorVar: "--color-nodes",
+      icon: <IconNodes className="h-5 w-5" />,
+      title: t("entities.nodes"),
+      subtitle: t("time.over_time_last_7_days"),
+      value: stats.total_nodes,
+      data: data.nodeCount,
+      label: t("common.total_entity", { entity: t("entities.nodes") }),
+      borderColor: ChartColors.nodes,
+      backgroundColor: ChartColors.nodesFill,
+    },
+  ];
+  const [lead, ...others] = trends.filter((trend) => trend.enabled);
+  // Remaining cards read nodes, adverts, messages from top to bottom
+  const compact = others.reverse();
+
+  const breakdowns = [
+    {
+      key: "event-types",
+      title: t("entities.packet_event_types"),
+      total: eventTypeTotal,
+      buckets: packetBreakdown?.by_event_type,
+      colors: ChartColors.breakdown,
+    },
+    {
+      key: "path-width",
+      title: t("entities.path_hash_width"),
+      total: pathWidthTotal,
+      buckets: packetBreakdown?.by_path_width,
+      colors: ChartColors.breakdown.slice(0, 3),
+    },
+  ];
+
+  const showMessagesCard = showMessages && channelEntries.length > 0;
 
   return (
     <>
       <PageHeader title={t("entities.dashboard")} icon={IconDashboard} />
 
-      {visibleChartCount > 0 && (
-        <>
+      {lead && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
           <div
-            className={`grid grid-cols-1 ${gridCols(visibleChartCount)} gap-6 mb-8`}
+            className={`card surface min-w-0 ${compact.length > 0 ? "lg:col-span-8" : "lg:col-span-12"}`}
+            data-testid="dashboard-lead"
+            data-lead={lead.key}
+            style={panelStyle(lead.colorVar)}
           >
-            {showNodes && (
-              <ChartCard
-                colorVar="--color-nodes"
-                icon={<IconNodes className="h-5 w-5" />}
-                title={t("entities.nodes")}
-                subtitle={t("time.over_time_last_7_days")}
-                value={stats.total_nodes}
-              >
-                <TrendLineChart
-                  data={data.nodeCount}
-                  label={t("common.total_entity", {
-                    entity: t("entities.nodes"),
-                  })}
-                  borderColor={ChartColors.nodes}
-                  backgroundColor={ChartColors.nodesFill}
-                />
-              </ChartCard>
-            )}
-            {showAdverts && (
-              <ChartCard
-                colorVar="--color-adverts"
-                icon={<IconAdvertisements className="h-5 w-5" />}
-                title={t("entities.advertisements")}
-                subtitle={t("time.per_day_last_7_days")}
-                value={stats.advertisements_7d}
-              >
-                <TrendLineChart
-                  data={data.advertActivity}
-                  label={t("entities.advertisements")}
-                  borderColor={ChartColors.adverts}
-                  backgroundColor={ChartColors.advertsFill}
-                />
-              </ChartCard>
-            )}
-            {showMessages && (
-              <ChartCard
-                colorVar="--color-messages"
-                icon={<IconMessages className="h-5 w-5" />}
-                title={t("entities.messages")}
-                subtitle={t("time.per_day_last_7_days")}
-                value={stats.messages_7d}
-              >
-                <TrendLineChart
-                  data={data.messageActivity}
-                  label={t("entities.messages")}
-                  borderColor={ChartColors.messages}
-                  backgroundColor={ChartColors.messagesFill}
-                />
-              </ChartCard>
-            )}
-            {showPackets && (
-              <ChartCard
-                colorVar="--color-packets"
-                icon={<IconPackets className="h-5 w-5" />}
-                title={t("entities.packets")}
-                subtitle={t("time.per_day_last_n_days", {
-                  n: data.packetActivity?.days ?? 7,
-                })}
-                value={stats.packets_7d}
-              >
-                <TrendLineChart
-                  data={data.packetActivity}
-                  label={t("entities.packets")}
-                  borderColor={ChartColors.packets}
-                  backgroundColor={ChartColors.packetsFill}
-                />
-              </ChartCard>
-            )}
+            <div className="card-body">
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 mb-2">
+                <div>
+                  <h2 className="card-title text-xl">
+                    <span className="text-[var(--panel-color)]">
+                      {lead.icon}
+                    </span>
+                    {lead.title}
+                  </h2>
+                  <p className="text-sm opacity-70">{lead.subtitle}</p>
+                </div>
+                <div className="text-5xl sm:text-6xl font-semibold tracking-tight tabular-nums leading-none text-[var(--panel-color)]">
+                  {formatNumber(lead.value)}
+                </div>
+              </div>
+              <TrendLineChart
+                data={lead.data}
+                label={lead.label}
+                borderColor={lead.borderColor}
+                backgroundColor={lead.backgroundColor}
+                className="relative h-60 lg:h-auto lg:min-h-72 lg:flex-1"
+              />
+            </div>
           </div>
-
-          {(showPackets || (showRoutes && hasRoutes)) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-              {showPackets && (
-                <ChartCard
-                  colorVar="--color-packets"
-                  icon={<IconPackets className="h-5 w-5" />}
-                  title={t("entities.packet_event_types")}
-                  subtitle={t("time.last_n_days", {
-                    n: packetBreakdown?.days ?? 7,
-                  })}
-                  value={eventTypeTotal}
-                >
-                  <StackedBarChart
-                    buckets={packetBreakdown.by_event_type}
-                    colors={ChartColors.breakdown}
-                  />
-                </ChartCard>
-              )}
-              {showPackets && (
-                <ChartCard
-                  colorVar="--color-packets"
-                  icon={<IconPackets className="h-5 w-5" />}
-                  title={t("entities.path_hash_width")}
-                  subtitle={t("time.last_n_days", {
-                    n: packetBreakdown?.days ?? 7,
-                  })}
-                  value={pathWidthTotal}
-                >
-                  <StackedBarChart
-                    buckets={packetBreakdown.by_path_width}
-                    colors={ChartColors.breakdown.slice(0, 3)}
-                  />
-                </ChartCard>
-              )}
-              {showRoutes && hasRoutes && (
-                <ChartCard
-                  colorVar="--color-routes"
-                  title={t("dashboard.route_health")}
-                  subtitle={t("time.last_7_days")}
-                >
-                  <RoutesHealth routes={routesOverview!.routes} />
-                </ChartCard>
-              )}
-              {showRoutes && hasRoutes && (
-                <ChartCard
-                  colorVar="--color-routes"
-                  title={t("dashboard.routes_trend")}
-                  subtitle={t("time.routes_over_last_n_days", {
-                    n: routesOverview!.days,
-                  })}
-                >
-                  <RoutesTrendChart routes={routesOverview!.routes} />
-                </ChartCard>
-              )}
+          {compact.length > 0 && (
+            <div className="flex flex-col gap-4 min-w-0 lg:col-span-4">
+              {compact.map((trend) => (
+                <CompactTrendCard key={trend.key} trend={trend} />
+              ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
-      {bottomCount > 0 && (
-        <div className={`grid grid-cols-1 ${gridCols(bottomCount)} gap-6`}>
+      {(showPackets || showRouteCards) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
+          {showRouteCards && (
+            <div
+              className={`flex flex-col gap-4 min-w-0 ${showPackets ? "lg:col-span-7" : "lg:col-span-12"}`}
+            >
+              <ChartCard
+                colorVar="--color-routes"
+                title={t("dashboard.route_health")}
+                subtitle={t("time.last_7_days")}
+              >
+                <RoutesHealth routes={routesOverview!.routes} />
+              </ChartCard>
+              <ChartCard
+                colorVar="--color-routes"
+                title={t("dashboard.routes_trend")}
+                subtitle={t("time.routes_over_last_n_days", {
+                  n: routesOverview!.days,
+                })}
+                className="flex-1"
+              >
+                <RoutesTrendChart
+                  routes={routesOverview!.routes}
+                  className="relative h-40 lg:h-auto lg:min-h-40 lg:flex-1"
+                />
+              </ChartCard>
+            </div>
+          )}
+          {showPackets && (
+            <div
+              className={`grid gap-4 min-w-0 ${showRouteCards ? "lg:col-span-5" : "sm:grid-cols-2 lg:col-span-12"}`}
+            >
+              {breakdowns.map(({ key, title, total, buckets, colors }) => (
+                <ChartCard
+                  key={key}
+                  colorVar="--color-packets"
+                  icon={<IconPackets className="h-5 w-5" />}
+                  title={title}
+                  subtitle={t("time.last_n_days", {
+                    n: packetBreakdown?.days ?? 7,
+                  })}
+                  value={total}
+                >
+                  <StackedBarChart
+                    buckets={buckets ?? null}
+                    colors={colors}
+                    className="h-20"
+                  />
+                  <BreakdownLegend buckets={buckets} colors={colors} />
+                </ChartCard>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {(showAdverts || showMessagesCard) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {showAdverts && (
             <div
-              className="card bg-base-100 shadow-xl panel-accent min-w-0"
+              className={`card surface min-w-0 ${showMessagesCard ? "lg:col-span-7" : "lg:col-span-12"}`}
               style={panelStyle("--color-adverts")}
             >
               <div className="card-body">
-                <h2 className="card-title">
-                  <IconAdvertisements className="h-6 w-6" />
+                <h2 className="card-title text-base">
+                  <IconAdvertisements className="h-5 w-5 text-[var(--panel-color)]" />
                   {t("common.recent_entity", {
                     entity: t("entities.advertisements"),
                   })}
@@ -617,7 +730,7 @@ export function DashboardPage() {
                                   </div>
                                 </Link>
                                 {friendlyName && (
-                                  <div className="text-xs opacity-50 font-mono max-w-[10rem] truncate">
+                                  <div className="text-xs opacity-70 font-mono max-w-[10rem] truncate">
                                     {ad.public_key.slice(0, 12)}...
                                   </div>
                                 )}
@@ -648,14 +761,14 @@ export function DashboardPage() {
             </div>
           )}
 
-          {showMessages && channelEntries.length > 0 && (
+          {showMessagesCard && (
             <div
-              className="card bg-base-100 shadow-xl panel-accent min-w-0"
+              className={`card surface min-w-0 ${showAdverts ? "lg:col-span-5" : "lg:col-span-12"}`}
               style={panelStyle("--color-messages")}
             >
               <div className="card-body">
-                <h2 className="card-title">
-                  <IconChannel className="h-6 w-6" />
+                <h2 className="card-title text-base">
+                  <IconChannel className="h-5 w-5 text-[var(--panel-color)]" />
                   {t("dashboard.recent_channel_messages")}
                 </h2>
                 <div className="space-y-4">
@@ -666,13 +779,13 @@ export function DashboardPage() {
                           {labelForChannel(channel)}
                         </span>
                       </h3>
-                      <div className="space-y-1 pl-2 border-l-2 border-base-300">
+                      <div className="space-y-1 pl-3 border-l border-hairline">
                         {messages.map((msg, i) => (
                           <div
                             key={`${channel}-${msg.received_at}-${i}`}
                             className="text-sm"
                           >
-                            <span className="text-xs opacity-50">
+                            <span className="text-xs opacity-70 tabular-nums">
                               {formatTimeShort(msg.received_at)}
                             </span>{" "}
                             <span

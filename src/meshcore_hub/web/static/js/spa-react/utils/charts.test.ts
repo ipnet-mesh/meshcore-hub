@@ -71,6 +71,15 @@ describe("averageRouteTier", () => {
 });
 
 describe("buildLineChart", () => {
+  it("hides axes only in compact mode", () => {
+    const full = buildLineChart(series([1]), "L", "b", "bg", true);
+    const compact = buildLineChart(series([1]), "L", "b", "bg", true, true);
+    expect(full!.options.scales?.y?.display).not.toBe(false);
+    expect(compact!.options.scales?.x?.display).toBe(false);
+    expect(compact!.options.scales?.y?.display).toBe(false);
+    expect(compact!.options.plugins?.tooltip?.callbacks?.label).toBeDefined();
+  });
+
   it("returns null for missing/empty data", () => {
     expect(buildLineChart(null, "L", "b", "bg", true)).toBeNull();
     expect(buildLineChart({ data: [] }, "L", "b", "bg", true)).toBeNull();

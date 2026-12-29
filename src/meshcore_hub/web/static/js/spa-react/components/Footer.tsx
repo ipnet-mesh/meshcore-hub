@@ -10,7 +10,7 @@ export function Footer() {
   const hasLocale = Boolean(config.network_city && config.network_country);
 
   return (
-    <footer className="footer p-4 bg-base-100 text-base-content mt-auto">
+    <footer className="footer px-4 py-6 bg-base-100 border-t border-hairline text-base-content mt-auto">
       <div className="flex flex-col items-center gap-1 order-2 lg:order-1">
         <a
           href="https://meshcore.io/"
@@ -24,7 +24,7 @@ export function Footer() {
             className="theme-logo theme-logo--invert-light h-4"
           />
         </a>
-        <span className="text-xs opacity-50">{t("footer.tagline")}</span>
+        <span className="text-xs opacity-70">{t("footer.tagline")}</span>
         <p className="text-sm opacity-70">
           <a
             href="https://meshcore.io/"
@@ -51,7 +51,7 @@ export function Footer() {
           {networkName}
           {hasLocale ? ` | ${config.network_city}, ${config.network_country}` : ""}
         </p>
-        <p className="text-xs opacity-50">
+        <p className="text-xs opacity-70">
           {t("footer.powered_by")}{" "}
           <a
             href="https://github.com/ipnet-mesh/meshcore-hub"

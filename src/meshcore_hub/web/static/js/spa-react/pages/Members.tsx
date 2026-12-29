@@ -58,7 +58,7 @@ function ProfileTile({ profile }: { profile: MemberProfile }) {
       to={`/profile/${profile.id}`}
       data-testid="member-card"
       data-profile-name={profile.name || ""}
-      className="card bg-base-100 shadow-xl hover:shadow-2xl transition-shadow"
+      className="card surface surface-interactive"
     >
       <div className="card-body">
         <h2 className="card-title">
@@ -91,7 +91,7 @@ function ProfileTile({ profile }: { profile: MemberProfile }) {
           </span>
         )}
         {(profile.node_count ?? 0) > 0 && (
-          <span className="text-sm opacity-60">
+          <span className="text-sm opacity-70">
             {t("members_page.node_count", {
               count: formatNumber(profile.node_count),
             })}

@@ -75,7 +75,7 @@ function ChannelCard({
 
   return (
     <div
-      className="card bg-base-100 shadow-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="card surface surface-interactive cursor-pointer"
       role="button"
       tabIndex={0}
       data-testid="channel-card"

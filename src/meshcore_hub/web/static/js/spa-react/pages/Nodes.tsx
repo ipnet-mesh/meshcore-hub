@@ -197,7 +197,7 @@ export function Nodes() {
           <Link
             key={node.public_key}
             to={`/nodes/${node.public_key}`}
-            className="card bg-base-100 shadow-sm block"
+            className="card surface surface-interactive block"
           >
             <div className="card-body p-3">
               <div className="flex items-center justify-between gap-2">
@@ -328,8 +328,8 @@ export function Nodes() {
 
       <div className="lg:hidden space-y-3">{mobileCards}</div>
 
-      <div className="hidden lg:block overflow-x-auto bg-base-100 rounded-box shadow-sm">
-        <table className="table table-zebra">
+      <div className="hidden lg:block overflow-x-auto surface">
+        <table className="table">
           <thead>
             <tr>
               <SortableTableHeader

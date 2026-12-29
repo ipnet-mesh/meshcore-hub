@@ -33,4 +33,13 @@ describe("StatCard", () => {
     const panel = container.querySelector(".stat") as HTMLElement;
     expect(panel.style.getPropertyValue("--panel-color")).toBe("#abc");
   });
+
+  it("renders the strip variant without a boxed panel", () => {
+    const { container } = render(
+      <StatCard variant="strip" icon="star" color="#abc" title="X" value={1234} />,
+    );
+    expect(screen.getByText("1,234")).toHaveClass("stat-value");
+    expect(screen.getByText("X", { exact: false })).toHaveClass("stat-title");
+    expect(container.querySelector(".panel-accent")).toBeNull();
+  });
 });

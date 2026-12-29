@@ -56,7 +56,7 @@ export function AuthSection() {
       </div>
       <ul
         tabIndex={0}
-        className="dropdown-content menu z-50 p-2 shadow-sm bg-base-100 rounded-box w-56 mt-3"
+        className="dropdown-content menu z-50 p-2 surface-floating w-56 mt-3"
       >
         <li className="menu-title">
           <div className="flex flex-col gap-1">

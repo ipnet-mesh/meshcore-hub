@@ -55,8 +55,8 @@ describe("PageHeader", () => {
       .getByRole("heading", { name: "Nodes" })
       .querySelector("svg");
     expect(svg).not.toBeNull();
-    expect(svg?.getAttribute("class")).toContain("h-8");
-    expect(svg?.getAttribute("class")).toContain("w-8");
+    expect(svg?.getAttribute("class")).toContain("h-7");
+    expect(svg?.getAttribute("class")).toContain("w-7");
   });
 
   it("renders no icon when omitted", () => {

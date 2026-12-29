@@ -361,7 +361,7 @@ export function Packets() {
                 <Link
                   key={p.packet_hash ?? p.receptions?.[0]?.packet_id ?? i}
                   to={packetUrl(p)}
-                  className="card bg-base-100 shadow-sm block"
+                  className="card surface surface-interactive block"
                 >
                   <div className="card-body p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -388,8 +388,8 @@ export function Packets() {
             )}
           </div>
 
-          <div className="hidden lg:block overflow-x-auto overflow-y-visible bg-base-100 rounded-box shadow-sm">
-            <table className="table table-zebra">
+          <div className="hidden lg:block overflow-x-auto overflow-y-visible surface">
+            <table className="table">
               <thead>
                 <tr>
                   <SortableTableHeader
