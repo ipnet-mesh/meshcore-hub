@@ -24,6 +24,8 @@ pip install -e ".[dev]"
 pre-commit install
 ```
 
+Python dependency versions are pinned in `uv.lock`, which the Docker image and CI install from. After changing dependencies in `pyproject.toml`, run `uv lock` and commit the result — CI fails on a stale lock. To match the pinned versions locally, use `uv sync --extra dev` instead of the `pip install` line above.
+
 This venv is only for local testing, linting, and migration authoring. Frontend assets and runtime deps build into the Docker image — there is no local `npm` step.
 
 ## Development
