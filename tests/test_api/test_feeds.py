@@ -412,14 +412,14 @@ class TestFeedItemLinks:
         assert "/api/v1" not in atom_href
 
     def test_web_public_url_overrides_request_headers(
-        self, client_no_auth, api_db_session, monkeypatch
+        self, client_no_auth, api_db_session, patch_state
     ):
         """WEB_PUBLIC_URL pins the canonical public origin: it wins over
         forwarded headers and stays stable even when the request reached
         the API through an internal/odd origin (cached feeds don't bake in
         whichever host happened to populate them)."""
         _add_message(api_db_session, text="canonical", channel_idx=17)
-        monkeypatch.setattr(
+        patch_state(
             client_no_auth.app.state,
             "web_public_url",
             "https://mesh.example.org",
@@ -469,8 +469,8 @@ class TestFeedCaching:
 
 
 class TestFeedKillSwitch:
-    def test_disabled_feeds_404(self, client_no_auth, monkeypatch):
-        monkeypatch.setattr(client_no_auth.app.state, "feeds_enabled", False)
+    def test_disabled_feeds_404(self, client_no_auth, patch_state):
+        patch_state(client_no_auth.app.state, "feeds_enabled", False)
         for path in (
             "/api/v1/feeds/messages.xml",
             "/api/v1/feeds/messages.atom",
@@ -486,12 +486,10 @@ class TestFeedKillSwitch:
 
 
 class TestFeedRedisOutage:
-    def test_redis_error_returns_503(self, client_no_auth, monkeypatch):
+    def test_redis_error_returns_503(self, client_no_auth, patch_state):
         mock_cache = MagicMock()
         mock_cache.get.side_effect = RedisConnectionError("redis down")
-        monkeypatch.setattr(
-            client_no_auth.app.state, "redis_cache", mock_cache, raising=False
-        )
+        patch_state(client_no_auth.app.state, "redis_cache", mock_cache)
         response = client_no_auth.get("/api/v1/feeds/messages.xml")
         assert response.status_code == 503
         assert response.json()["detail"] == "cache backend unavailable"

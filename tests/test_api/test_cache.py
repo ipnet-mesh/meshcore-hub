@@ -1089,11 +1089,9 @@ class TestCacheControlMiddleware:
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
 
-    def test_kill_switch_suppresses_cache_control(self, client_no_auth, monkeypatch):
+    def test_kill_switch_suppresses_cache_control(self, client_no_auth, patch_state):
         """When api_cache_control_enabled is False, no Cache-Control is added."""
-        monkeypatch.setattr(
-            client_no_auth.app.state, "api_cache_control_enabled", False
-        )
+        patch_state(client_no_auth.app.state, "api_cache_control_enabled", False)
         response = client_no_auth.get("/api/v1/nodes")
         assert "cache-control" not in response.headers
 
@@ -1108,26 +1106,14 @@ class TestCacheControlMiddleware:
         assert response.status_code == 503
         assert response.json()["detail"] == "cache backend unavailable"
 
-    def test_kill_switch_preserves_x_cache_header(self, client_no_auth, monkeypatch):
+    def test_kill_switch_preserves_x_cache_header(self, client_no_auth, patch_state):
         """X-Cache is observability, not a client-caching directive, so the
         kill switch should not suppress it."""
         mock_cache = MagicMock()
         mock_cache.get.return_value = None
-        # Force-set the cache + ttl + kill switch on app.state. Using
-        # ``setattr(..., raising=False)`` lets us create the attribute
-        # even when a prior test removed it, and ``monkeypatch`` restores
-        # the original (or removes what it added) on teardown — fixing
-        # the cross-test leak that previously left ``api_cache_control_enabled``
-        # flipped off for every subsequent test in this module.
-        monkeypatch.setattr(
-            client_no_auth.app.state, "redis_cache", mock_cache, raising=False
-        )
-        monkeypatch.setattr(
-            client_no_auth.app.state, "redis_cache_ttl", 30, raising=False
-        )
-        monkeypatch.setattr(
-            client_no_auth.app.state, "api_cache_control_enabled", False
-        )
+        patch_state(client_no_auth.app.state, "redis_cache", mock_cache)
+        patch_state(client_no_auth.app.state, "redis_cache_ttl", 30)
+        patch_state(client_no_auth.app.state, "api_cache_control_enabled", False)
         response = client_no_auth.get("/api/v1/nodes")
         assert response.headers.get("x-cache") == "MISS"
         assert "cache-control" not in response.headers

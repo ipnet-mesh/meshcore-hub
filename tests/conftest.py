@@ -217,3 +217,19 @@ def db_session(db_engine):
     session = Session()
     yield session
     session.close()
+
+
+@pytest.fixture
+def patch_state(monkeypatch):
+    """Temporarily set an attribute on a Starlette ``app.state``.
+
+    Don't use ``monkeypatch.setattr`` on ``app.state``: ``State`` keeps its
+    values in an inner ``_state`` dict rather than the instance ``__dict__``
+    that pytest >= 9.2 snapshots, so teardown deletes the attribute instead of
+    restoring it and breaks later tests sharing the app.
+    """
+
+    def _patch(state, name, value):
+        monkeypatch.setitem(state._state, name, value)
+
+    return _patch
