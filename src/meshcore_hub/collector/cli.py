@@ -1061,6 +1061,8 @@ def cleanup_cmd(
             click.echo(f"  Telemetry: {stats.telemetry_deleted}")
             click.echo(f"  Trace paths: {stats.trace_paths_deleted}")
             click.echo(f"  Event logs: {stats.event_logs_deleted}")
+            click.echo(f"  Raw packets: {stats.raw_packets_deleted}")
+            click.echo(f"  Event observers: {stats.event_observers_deleted}")
             click.echo(f"  Total: {stats.total_deleted}")
 
             if node_cleanup:

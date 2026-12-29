@@ -36,6 +36,7 @@ class CleanupStats:
         self.trace_paths_deleted: int = 0
         self.event_logs_deleted: int = 0
         self.raw_packets_deleted: int = 0
+        self.event_observers_deleted: int = 0
         self.nodes_deleted: int = 0
         self.observers_cleared: int = 0
         self.total_deleted: int = 0
@@ -49,6 +50,7 @@ class CleanupStats:
             f"trace_paths={self.trace_paths_deleted}, "
             f"event_logs={self.event_logs_deleted}, "
             f"raw_packets={self.raw_packets_deleted}, "
+            f"event_observers={self.event_observers_deleted}, "
             f"nodes={self.nodes_deleted}, "
             f"observers_cleared={self.observers_cleared})"
         )
@@ -120,6 +122,12 @@ async def cleanup_old_data(
         db, RawPacket, raw_packet_cutoff, "raw_packets", dry_run
     )
 
+    # Clean up per-observer reception rows. They link to events by hash rather
+    # than by foreign key, so deleting the events does not cascade to them.
+    stats.event_observers_deleted = await _cleanup_table(
+        db, EventObserver, cutoff_date, "event_observers", dry_run
+    )
+
     stats.total_deleted = (
         stats.advertisements_deleted
         + stats.messages_deleted
@@ -127,6 +135,7 @@ async def cleanup_old_data(
         + stats.trace_paths_deleted
         + stats.event_logs_deleted
         + stats.raw_packets_deleted
+        + stats.event_observers_deleted
     )
 
     # Clear the is_observer flag for nodes whose events were all pruned above.
