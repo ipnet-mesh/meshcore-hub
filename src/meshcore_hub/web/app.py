@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, AsyncGenerator
+from urllib.parse import quote, unquote
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -252,6 +253,8 @@ def _build_endpoint_access(
             "GET": _OPEN,
             "PUT": operator_admin,
             "DELETE": operator_admin,
+        },
+        "v1/routes/preview": {
             "POST": _OPEN,
         },
         # Public feeds (RSS/Atom). GET-only; feeds are anonymous-pinned in
@@ -349,6 +352,24 @@ def _resolve_logo(media_home: Path) -> tuple[str, bool, Path | None]:
     return "/static/img/logo.svg", True, None
 
 
+def _has_dot_segments(path: str) -> bool:
+    """Whether a proxied path contains ``.``/``..`` segments in any encoding.
+
+    httpx collapses dot segments when it builds the upstream URL, so a path
+    containing them would not be the path the access check approved. Encoded
+    and backslash forms are rejected too, so no later hop can reinterpret
+    them.
+    """
+    while True:
+        segments = path.replace("\\", "/").split("/")
+        if any(segment in (".", "..") for segment in segments):
+            return True
+        decoded = unquote(path)
+        if decoded == path:
+            return False
+        path = decoded
+
+
 async def _proxy_api_request(request: Request, api_path: str) -> Response:
     """Proxy a request to the backend API at ``/api/{api_path}``.
 
@@ -366,6 +387,11 @@ async def _proxy_api_request(request: Request, api_path: str) -> Response:
         return JSONResponse(
             {"detail": "Site is in maintenance mode", "code": "MAINTENANCE"},
             status_code=503,
+        )
+    if _has_dot_segments(api_path):
+        return JSONResponse(
+            {"detail": "Invalid path", "code": "INVALID_PATH"},
+            status_code=400,
         )
     oidc_enabled = getattr(request.app.state, "oidc_enabled", False)
     user_roles: frozenset[str] = frozenset()
@@ -390,7 +416,9 @@ async def _proxy_api_request(request: Request, api_path: str) -> Response:
         )
 
     client: httpx.AsyncClient = request.app.state.http_client
-    url = f"/api/{api_path}"
+    # Starlette has already percent-decoded the path. Re-encode it so decoded
+    # delimiters ("?", "#") stay part of the path that was access-checked.
+    url = "/api/" + quote(api_path, safe="/:@!$&'()*+,;=")
 
     # Forward query parameters. Use multi_items() (a list of (key, value)
     # tuples) rather than dict(...), which would collapse repeated keys to
