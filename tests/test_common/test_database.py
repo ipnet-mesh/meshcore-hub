@@ -9,7 +9,23 @@ from meshcore_hub.common.database import (
     _resolve_pg_schema,
     _to_async_url,
     create_database_engine,
+    redact_database_url,
 )
+
+
+class TestRedactDatabaseUrl:
+    """Database URLs are masked before being printed or logged."""
+
+    def test_password_masked(self) -> None:
+        redacted = redact_database_url("postgresql+psycopg2://hub:s3cr%40t@db:5432/hub")
+        assert redacted == "postgresql+psycopg2://hub:***@db:5432/hub"
+
+    def test_url_without_password_unchanged(self) -> None:
+        url = "postgresql://db/hub"
+        assert redact_database_url(url) == url
+
+    def test_unparseable_url_not_echoed(self) -> None:
+        assert "s3cret" not in redact_database_url("not a url s3cret")
 
 
 class TestAsyncUrlMapping:

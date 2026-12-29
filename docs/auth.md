@@ -37,22 +37,35 @@ The proxy uses a hardcoded per-endpoint, per-method mapping in `src/meshcore_hub
 | `v1/nodes` | GET | Open |
 | `v1/nodes/` | GET | Open |
 | `v1/nodes/` | POST, PUT, DELETE | `admin`, `operator` |
-| `v1/members` | GET | Open |
-| `v1/members` | POST, PUT, DELETE | `admin` |
+| `v1/user/profiles` | GET | Open |
+| `v1/user/profile` | GET | Open |
+| `v1/user/profile` | PUT | Any logged-in user |
 | `v1/messages` | GET | Open |
 | `v1/advertisements` | GET | Open |
+| `v1/packets` | GET | Open |
+| `v1/packet-groups` | GET | Open |
 | `v1/adoptions` | POST, DELETE | `admin`, `operator` |
+| `v1/channels` | GET | Open |
+| `v1/channels` | POST | `admin` |
+| `v1/channels/` | POST, PUT, DELETE | `admin` |
+| `v1/routes` | GET | Open |
 | `v1/routes` | POST | `admin`, `operator` |
+| `v1/routes/` | GET | Open |
 | `v1/routes/` | PUT, DELETE | `admin`, `operator` |
+| `v1/routes/preview` | POST | Open |
 | `v1/dashboard` | GET | Open |
 | `v1/trace-paths` | GET | Open |
 | `v1/telemetry` | GET | Open |
+| `v1/feeds` | GET | Open |
 
 - **Open** = no authentication required (anonymous OK, works with or without OIDC)
+- **Any logged-in user** = requires OIDC enabled + a valid session, regardless of role (the API still limits profile edits to the owner or an admin)
 - **`admin`** = requires OIDC enabled + user has the `admin` role
 - **`admin`, `operator`** = requires OIDC enabled + user has the `admin` *or* `operator` role
 - Method not listed for a matched prefix = denied
 - No prefix match = denied
+- The longest matching prefix applies
+- Paths containing `.` or `..` segments, in any encoding, are rejected with 400
 
 ### Client-Side Role Checks
 
@@ -60,7 +73,7 @@ The SPA receives the user's roles array in `window.__APP_CONFIG__.roles`. Client
 
 ### Trust Model for Identity Headers
 
-When the web proxy forwards a request to the API, it injects `X-User-Id`, `X-User-Name`, and `X-User-Roles` headers derived from the OIDC session, alongside the API bearer key. These headers are only honoured by the API when a valid API key accompanies them (`require_user_owner` / `optional_user_identity` in `api/auth.py`) — client-supplied identity headers are dropped by the proxy and, with API keys configured, a bare `X-User-Id` sent directly to the API port is rejected. Keep the API port unreachable from untrusted networks; the API key is the trust anchor for proxy-injected identity.
+When the web proxy forwards a request to the API, it injects `X-User-Id`, `X-User-Name`, and `X-User-Roles` headers derived from the OIDC session, alongside the API bearer key. The API drops these headers unless the request carries a trusted key (`IdentityHeaderMiddleware` in `api/auth.py`): the admin key when `API_ADMIN_KEY` is set, otherwise the read key. A read-only key therefore cannot claim a user or role when an admin key exists, and the web dashboard's `API_KEY` must be the admin key in that case. The proxy never forwards client-supplied identity headers. With no API keys configured the headers are accepted from anyone who can reach the API. Keep the API port unreachable from untrusted networks; the API key is the trust anchor for proxy-injected identity.
 
 Server-side aggregations (e.g. `/map/data`) resolve the viewer's session and apply the same endpoint access mapping as the proxy, so tightening `v1/user/profiles` in `ENDPOINT_ACCESS` also removes profile data from `/map/data` for viewers who would be denied.
 

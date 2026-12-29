@@ -370,6 +370,23 @@ def _has_dot_segments(path: str) -> bool:
         path = decoded
 
 
+def _safe_next_url(next_url: str | None) -> str:
+    """Return a post-login redirect target limited to paths on this site.
+
+    Browsers treat ``//host`` and ``/\\host`` as other origins and ignore
+    tabs/newlines while parsing, so those forms fall back to ``/`` too.
+    """
+    if (
+        not next_url
+        or not next_url.startswith("/")
+        or next_url.startswith("//")
+        or "\\" in next_url
+        or any(ord(c) < 0x20 or ord(c) == 0x7F for c in next_url)
+    ):
+        return "/"
+    return next_url
+
+
 async def _proxy_api_request(request: Request, api_path: str) -> Response:
     """Proxy a request to the backend API at ``/api/{api_path}``.
 
@@ -1371,16 +1388,11 @@ def create_app(
         """Initiate OIDC login flow."""
         if not request.app.state.oidc_enabled:
             return JSONResponse({"detail": "OIDC not enabled"}, status_code=400)
-        next_url = request.query_params.get("next", "/")
-        request.session["next"] = next_url
+        request.session["next"] = _safe_next_url(request.query_params.get("next"))
         redirect_uri = getattr(request.app.state, "oidc_redirect_uri", None) or str(
             request.url_for("auth_callback")
         )
         response: Response = await oauth.oidc.authorize_redirect(request, redirect_uri)
-        logger.info(
-            "OIDC login: authorization URL=%s",
-            response.headers.get("location", "unknown"),
-        )
         return response
 
     @app.get("/auth/callback", tags=["Auth"], name="auth_callback")
@@ -1396,19 +1408,16 @@ def create_app(
         )
 
         userinfo = token.get("userinfo") or {}
-        logger.info("OIDC callback: ID token userinfo=%s", dict(userinfo))
 
         if not userinfo.get("name") and not userinfo.get("email"):
             try:
                 userinfo = await oauth.oidc.userinfo(token=token)
-                logger.info("OIDC callback: /userinfo endpoint=%s", dict(userinfo))
             except Exception:
                 logger.exception(
                     "OIDC userinfo fetch failed, using ID token claims only"
                 )
         roles_claim = request.app.state.oidc_roles_claim
         session_user = strip_userinfo(userinfo, roles_claim)
-        logger.info("OIDC callback: session user=%s", session_user)
 
         request.session["user"] = session_user
         request.session["id_token"] = token.get("id_token")
@@ -1416,7 +1425,7 @@ def create_app(
         try:
             profile_headers: dict[str, str] = {
                 "X-User-Id": session_user.get("sub", ""),
-                "X-User-Roles": ",".join(session_user.get("roles", [])),
+                "X-User-Roles": ",".join(get_session_roles(request, roles_claim)),
             }
             if session_user.get("name"):
                 sanitized = _sanitize_header_value(session_user["name"])
@@ -1428,7 +1437,7 @@ def create_app(
         except Exception:
             logger.exception("Failed to ensure user profile exists")
 
-        next_url = request.session.pop("next", "/")
+        next_url = _safe_next_url(request.session.pop("next", None))
         from starlette.responses import RedirectResponse
 
         return RedirectResponse(url=next_url)

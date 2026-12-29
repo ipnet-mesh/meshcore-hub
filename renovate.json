@@ -3,6 +3,9 @@
   "extends": [
     "config:recommended"
   ],
+  "lockFileMaintenance": {
+    "enabled": true
+  },
   "packageRules": [
     {
       "description": "Pinned to match nixpkgs playwright.browsers; see shell.nix",

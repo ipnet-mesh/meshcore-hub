@@ -470,6 +470,47 @@ async def test_cleanup_clears_stale_observer_flags(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("dry_run", [True, False])
+async def test_cleanup_prunes_event_observers(
+    async_db_session: AsyncSession, dry_run: bool
+) -> None:
+    """Old reception rows are pruned, which also releases stale observer flags."""
+    now = datetime.now(timezone.utc)
+    stale = Node(public_key="c" * 64, name="Stale Observer", is_observer=True)
+    active = Node(public_key="d" * 64, name="Active Observer", is_observer=True)
+    async_db_session.add_all([stale, active])
+    await async_db_session.flush()
+    for node, event_hash, age_days in ((stale, "old", 60), (active, "recent", 5)):
+        seen = now - timedelta(days=age_days)
+        async_db_session.add(
+            EventObserver(
+                event_type="advertisement",
+                event_hash=event_hash,
+                observer_node_id=node.id,
+                observed_at=seen,
+                created_at=seen,
+                updated_at=seen,
+            )
+        )
+    await async_db_session.commit()
+
+    stats = await cleanup_old_data(async_db_session, retention_days=30, dry_run=dry_run)
+
+    assert stats.event_observers_deleted == 1
+    assert stats.total_deleted == 1
+    remaining = set(await async_db_session.scalars(select(EventObserver.event_hash)))
+    flagged = set(
+        await async_db_session.scalars(select(Node.name).where(Node.is_observer))
+    )
+    if dry_run:
+        assert remaining == {"old", "recent"}
+        assert flagged == {"Stale Observer", "Active Observer"}
+    else:
+        assert remaining == {"recent"}
+        assert flagged == {"Active Observer"}
+
+
+@pytest.mark.asyncio
 async def test_raw_packets_use_dedicated_retention(
     async_db_session: AsyncSession,
 ) -> None:

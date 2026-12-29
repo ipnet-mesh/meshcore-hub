@@ -7,13 +7,22 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Any, AsyncGenerator, Generator
 
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session, sessionmaker
 
 from meshcore_hub.common.models.base import Base
 
 logger = logging.getLogger(__name__)
+
+
+def redact_database_url(database_url: str) -> str:
+    """Render a database URL for display with its password masked."""
+    try:
+        return make_url(database_url).render_as_string(hide_password=True)
+    except (ArgumentError, ValueError):
+        return "<unparseable database URL>"
 
 
 def _resolve_pg_schema(schema: str | None) -> str | None:

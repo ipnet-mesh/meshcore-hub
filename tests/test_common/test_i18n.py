@@ -1,6 +1,7 @@
 """Tests for the i18n translation module."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -164,3 +165,28 @@ class TestEnJsonCompleteness:
         assert t("channels.visibility_member") == "Member"
         assert t("channels.visibility_operator") == "Operator"
         assert t("channels.visibility_admin") == "Admin"
+
+
+def _flatten(data: dict, prefix: str = "") -> dict[str, str]:
+    flat: dict[str, str] = {}
+    for key, value in data.items():
+        if isinstance(value, dict):
+            flat.update(_flatten(value, f"{prefix}{key}."))
+        else:
+            flat[f"{prefix}{key}"] = value
+    return flat
+
+
+@pytest.mark.parametrize(
+    "locale", sorted(p.stem for p in LOCALES_DIR.glob("*.json") if p.stem != "en")
+)
+def test_locale_matches_english(locale: str) -> None:
+    """Every locale has the same keys and placeholders as en.json."""
+    english, translated = (
+        _flatten(json.loads((LOCALES_DIR / f"{name}.json").read_text("utf-8")))
+        for name in ("en", locale)
+    )
+    assert translated.keys() == english.keys()
+    for key, text in english.items():
+        expected = set(re.findall(r"{{\w+}}", text))
+        assert set(re.findall(r"{{\w+}}", translated[key])) == expected, key

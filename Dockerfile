@@ -25,21 +25,21 @@ FROM python:3.15-slim AS builder
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    UV_NO_CACHE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Create and use virtual environment
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
 
 # Copy project files
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml uv.lock README.md ./
 COPY src/ ./src/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
@@ -52,10 +52,10 @@ COPY --from=frontend /app/src/meshcore_hub/web/static/dist ./src/meshcore_hub/we
 # Build argument for version (set via CI or manually)
 ARG BUILD_VERSION=dev
 
-# Set version in _version.py and install the package
+# Set version in _version.py, then install the package with the exact
+# dependency versions pinned in uv.lock (creates /opt/venv)
 RUN sed -i "s|__version__ = \"dev\"|__version__ = \"${BUILD_VERSION}\"|" src/meshcore_hub/_version.py && \
-    pip install --upgrade pip && \
-    pip install "."
+    uv sync --frozen --no-dev --no-editable
 
 # =============================================================================
 # Stage 3: Runtime - Final production image

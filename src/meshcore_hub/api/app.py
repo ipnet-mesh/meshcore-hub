@@ -10,7 +10,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from meshcore_hub import __version__
-from meshcore_hub.common.database import DatabaseManager
+from meshcore_hub.api.auth import IdentityHeaderMiddleware
+from meshcore_hub.common.database import DatabaseManager, redact_database_url
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         )
 
     # Initialize database (schema managed by Alembic migrations)
-    logger.info(f"Initializing database: {database_url}")
+    logger.info(f"Initializing database: {redact_database_url(database_url)}")
     _db_manager = DatabaseManager(database_url)
 
     # Initialize Redis cache (required infrastructure)
@@ -222,6 +223,8 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    app.add_middleware(IdentityHeaderMiddleware)
 
     @app.middleware("http")
     async def api_cache_middleware(request: Request, call_next: Any) -> Any:

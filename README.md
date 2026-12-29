@@ -222,7 +222,7 @@ The API supports optional bearer token authentication:
 curl -H "Authorization: Bearer <API_READ_KEY>" http://localhost:8000/api/v1/nodes
 
 # Admin access
-curl -H "Authorization: Bearer <API_ADMIN_KEY>" http://localhost:8000/api/v1/members
+curl -H "Authorization: Bearer <API_ADMIN_KEY>" http://localhost:8000/api/v1/user/profiles
 ```
 
 The web dashboard supports OIDC/OAuth2 authentication for admin access. When enabled, users must authenticate with an identity provider and have the `admin` role assigned. See [docs/auth.md](docs/auth.md) for setup instructions and IdP-specific guides.
@@ -240,7 +240,7 @@ The web dashboard supports OIDC/OAuth2 authentication for admin access. When ena
 | GET    | `/api/v1/advertisements`             | List advertisements               |
 | GET    | `/api/v1/telemetry`                  | List telemetry data               |
 | GET    | `/api/v1/trace-paths`                | List trace paths                  |
-| GET    | `/api/v1/members`                    | List network members              |
+| GET    | `/api/v1/user/profiles`              | List network members              |
 | GET    | `/api/v1/dashboard/stats`            | Get network statistics            |
 | GET    | `/api/v1/dashboard/activity`         | Get daily advertisement activity  |
 | GET    | `/api/v1/dashboard/message-activity` | Get daily message activity        |

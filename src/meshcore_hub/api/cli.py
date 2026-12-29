@@ -2,6 +2,8 @@
 
 import click
 
+from meshcore_hub.common.database import redact_database_url
+
 
 @click.command()
 @click.option(
@@ -283,7 +285,7 @@ def api(
     click.echo(f"Host: {host}")
     click.echo(f"Port: {port}")
     click.echo(f"Data home: {effective_data_home}")
-    click.echo(f"Database: {effective_db_url}")
+    click.echo(f"Database: {redact_database_url(effective_db_url)}")
     click.echo(f"MQTT: {mqtt_host}:{mqtt_port} (prefix: {mqtt_prefix})")
     click.echo(f"MQTT transport: {mqtt_transport} (ws_path: {mqtt_ws_path})")
     click.echo(f"Read key configured: {read_key is not None}")

@@ -4,6 +4,20 @@ This guide covers upgrading from a previous MeshCore Hub release to the current 
 
 ## v0.21.0
 
+### Identity headers require the admin key
+
+**⚠️ Breaking for some split-key setups:** when `API_ADMIN_KEY` is set, the API honours the `X-User-Id`, `X-User-Name` and `X-User-Roles` headers only on requests that carry the admin key. Previously the read-only key was accepted too, so anyone holding it could claim any user or role.
+
+- **Bundled compose files:** no action needed; the web service already uses the admin key when one is set.
+- **Custom deployments:** if you set the web dashboard's `API_KEY` yourself, make sure it is the admin key. With the read key, logged-in users are treated as anonymous.
+- **Only `API_READ_KEY` set, or no keys:** behaviour is unchanged.
+
+### Data retention now prunes `event_observers`
+
+Rows recording which observers heard each event were never removed, so the table grew without limit and inactive observers kept their observer flag. They now follow `DATA_RETENTION_DAYS` like the events they belong to.
+
+The first cleanup after upgrading may delete a large backlog. To see the size first, run `meshcore-hub collector cleanup --retention-days <days> --dry-run` inside the collector container.
+
 ### RSS/Atom feeds for public mesh data
 
 Informational — no breaking changes, no required operator actions.

@@ -1,12 +1,14 @@
 """Tests for OIDC authentication web routes."""
 
 import json
+import logging
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
+from meshcore_hub.web.app import _safe_next_url
 from meshcore_hub.web.oidc import init_oidc, strip_userinfo
 
 
@@ -88,6 +90,73 @@ class TestAuthCallback:
         """Test callback returns 400 when OIDC disabled."""
         response = client.get("/auth/callback", follow_redirects=False)
         assert response.status_code == 400
+
+    @staticmethod
+    def _log_in(client: TestClient, userinfo: dict[str, Any], next_url: str) -> Any:
+        """Run login + callback against a stubbed IdP; return the final redirect."""
+        from starlette.responses import RedirectResponse
+
+        with (
+            patch(
+                "meshcore_hub.web.app.oauth.oidc.authorize_redirect",
+                new=AsyncMock(
+                    return_value=RedirectResponse("https://idp.example.com/authorize")
+                ),
+            ),
+            patch(
+                "meshcore_hub.web.app.oauth.oidc.authorize_access_token",
+                new=AsyncMock(return_value={"userinfo": userinfo}),
+            ),
+        ):
+            client.get("/auth/login", params={"next": next_url}, follow_redirects=False)
+            return client.get("/auth/callback", follow_redirects=False)
+
+    @pytest.mark.parametrize(
+        "next_url,expected",
+        [
+            ("/nodes?page=2", "/nodes?page=2"),
+            ("https://evil.example/", "/"),
+            ("//evil.example/", "/"),
+            ("/\\evil.example/", "/"),
+            ("/\t/evil.example/", "/"),
+            ("javascript:alert(1)", "/"),
+        ],
+    )
+    def test_redirects_only_to_local_paths(
+        self, client_with_oidc: TestClient, next_url: str, expected: str
+    ) -> None:
+        response = self._log_in(
+            client_with_oidc, {"sub": "u-1", "name": "User"}, next_url
+        )
+        assert response.headers["location"] == expected
+
+    def test_missing_next_goes_home(self) -> None:
+        assert _safe_next_url(None) == "/"
+        assert _safe_next_url("") == "/"
+
+    @pytest.mark.parametrize("claim_value", [["admin"], "admin"])
+    def test_custom_roles_claim_reaches_profile_sync(
+        self,
+        web_app_with_oidc: Any,
+        mock_http_client: Any,
+        claim_value: Any,
+    ) -> None:
+        web_app_with_oidc.state.oidc_roles_claim = "groups"
+        client = TestClient(web_app_with_oidc)
+        self._log_in(client, {"sub": "u-1", "name": "U", "groups": claim_value}, "/")
+        assert mock_http_client.last_get_headers["X-User-Roles"] == "admin"
+
+    def test_user_details_not_logged(
+        self, client_with_oidc: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.DEBUG, logger="meshcore_hub.web.app"):
+            self._log_in(
+                client_with_oidc,
+                {"sub": "u-1", "name": "Jane Doe", "email": "jane@example.com"},
+                "/",
+            )
+        assert "Jane Doe" not in caplog.text
+        assert "jane@example.com" not in caplog.text
 
 
 class TestAuthLogout:

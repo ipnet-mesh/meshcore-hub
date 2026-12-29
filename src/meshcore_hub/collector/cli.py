@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import click
 
+from meshcore_hub.common.database import redact_database_url
 from meshcore_hub.common.logging import configure_logging
 
 if TYPE_CHECKING:
@@ -214,7 +215,7 @@ def _run_collector_service(
     click.echo(f"Seed home: {seed_home}")
     click.echo(f"MQTT: {mqtt_host}:{mqtt_port} (prefix: {prefix})")
     click.echo(f"MQTT transport: {mqtt_transport} (ws_path: {mqtt_ws_path})")
-    click.echo(f"Database: {database_url}")
+    click.echo(f"Database: {redact_database_url(database_url)}")
 
     # Load webhook configuration from settings
     from meshcore_hub.collector.webhook import (
@@ -504,7 +505,7 @@ def seed_cmd(
 
     seed_home = ctx.obj["seed_home"]
     click.echo(f"Seed home: {seed_home}")
-    click.echo(f"Database: {ctx.obj['database_url']}")
+    click.echo(f"Database: {redact_database_url(ctx.obj['database_url'])}")
 
     from meshcore_hub.common.database import DatabaseManager
 
@@ -929,7 +930,7 @@ def import_tags_cmd(
         return
 
     click.echo(f"Importing tags from: {tags_file}")
-    click.echo(f"Database: {ctx.obj['database_url']}")
+    click.echo(f"Database: {redact_database_url(ctx.obj['database_url'])}")
 
     from meshcore_hub.common.database import DatabaseManager
     from meshcore_hub.collector.tag_import import import_tags
@@ -1019,7 +1020,7 @@ def cleanup_cmd(
 
     configure_logging(level=ctx.obj["log_level"])
 
-    click.echo(f"Database: {ctx.obj['database_url']}")
+    click.echo(f"Database: {redact_database_url(ctx.obj['database_url'])}")
     click.echo(f"Retention: {retention_days} days")
     click.echo(f"Mode: {'DRY RUN' if dry_run else 'LIVE'}")
     click.echo("")
@@ -1060,6 +1061,8 @@ def cleanup_cmd(
             click.echo(f"  Telemetry: {stats.telemetry_deleted}")
             click.echo(f"  Trace paths: {stats.trace_paths_deleted}")
             click.echo(f"  Event logs: {stats.event_logs_deleted}")
+            click.echo(f"  Raw packets: {stats.raw_packets_deleted}")
+            click.echo(f"  Event observers: {stats.event_observers_deleted}")
             click.echo(f"  Total: {stats.total_deleted}")
 
             if node_cleanup:
@@ -1199,7 +1202,7 @@ def truncate_cmd(
         return
 
     # Show what will be cleared
-    click.echo("Database: " + ctx.obj["database_url"])
+    click.echo(f"Database: {redact_database_url(ctx.obj['database_url'])}")
     click.echo("")
     click.echo("The following tables will be PERMANENTLY CLEARED:")
     for table, should_clear in tables_to_clear.items():

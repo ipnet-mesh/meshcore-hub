@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +17,52 @@ security = HTTPBearer(auto_error=False)
 X_USER_ID_HEADER = "X-User-Id"
 X_USER_NAME_HEADER = "X-User-Name"
 X_USER_ROLES_HEADER = "X-User-Roles"
+
+_IDENTITY_HEADERS = frozenset(
+    name.lower().encode("ascii")
+    for name in (X_USER_ID_HEADER, X_USER_NAME_HEADER, X_USER_ROLES_HEADER)
+)
+
+
+class IdentityHeaderMiddleware:
+    """Drop ``X-User-*`` identity headers from callers not trusted to set them.
+
+    The web proxy asserts the logged-in user through these headers. A read-only
+    API key may be handed to third parties, so it must not be able to claim an
+    identity or role when a stronger key exists:
+
+      - admin key configured: only the admin key is trusted
+      - only a read key configured: the read key is trusted
+      - no keys configured: open mode, headers pass through
+
+    Stripping here covers every reader of the headers, including role lookups
+    and cache keys on endpoints that only require read access.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            state = scope["app"].state
+            trusted_key = getattr(state, "admin_key", None) or getattr(
+                state, "read_key", None
+            )
+            headers: list[tuple[bytes, bytes]] = scope["headers"]
+            if trusted_key and not self._has_bearer(headers, trusted_key):
+                scope = {
+                    **scope,
+                    "headers": [h for h in headers if h[0] not in _IDENTITY_HEADERS],
+                }
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _has_bearer(headers: list[tuple[bytes, bytes]], key: str) -> bool:
+        auth = next((v for k, v in headers if k == b"authorization"), b"")
+        scheme, _, token = auth.partition(b" ")
+        return scheme.lower() == b"bearer" and hmac.compare_digest(
+            token.strip(), key.encode("utf-8")
+        )
 
 
 def get_api_keys(request: Request) -> tuple[str | None, str | None]:
@@ -192,7 +239,8 @@ async def require_user_owner(
     """Require an authenticated user identity via X-User-Id header.
 
     The web proxy injects X-User-Id when an OIDC user is authenticated.
-    The header is trusted because only the proxy has the API key.
+    The header is trusted because :class:`IdentityHeaderMiddleware` drops it
+    unless the request carries the proxy's API key.
 
     Returns:
         The user_id string from the X-User-Id header.
