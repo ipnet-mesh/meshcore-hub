@@ -12,6 +12,7 @@ from meshcore_hub.web.app import (
     _OPEN,
     _build_config_json,
     _build_endpoint_access,
+    _has_dot_segments,
     _sanitize_header_value,
     check_api_access,
     create_app,
@@ -201,6 +202,89 @@ class TestApiProxyQueryParams:
         pairs = list(mock_http_client.last_request_params)
         assert ("observed_by", "A") in pairs
         assert ("limit", "10") in pairs
+
+
+TRAVERSAL_SUFFIXES = [
+    "%2e%2e/channels",
+    "%2E%2e/channels",
+    "x%2f..%2f..%2fchannels",
+    "%252e%252e/channels",
+    "%25252e%25252e/channels",
+    "%5c..%5cchannels",
+    "%2e/channels",
+]
+
+
+class TestApiProxyPathValidation:
+    """The path the proxy access-checks must be the path it forwards."""
+
+    @pytest.mark.parametrize("suffix", TRAVERSAL_SUFFIXES)
+    @pytest.mark.parametrize("method", ["GET", "POST", "PUT", "DELETE"])
+    def test_dot_segments_rejected_anonymous(
+        self,
+        client: TestClient,
+        mock_http_client: MockHttpClient,
+        method: str,
+        suffix: str,
+    ) -> None:
+        response = client.request(method, f"/api/v1/routes/{suffix}")
+        assert response.status_code == 400
+        assert response.json()["code"] == "INVALID_PATH"
+        assert mock_http_client.last_request_url is None
+
+    @pytest.mark.parametrize("suffix", TRAVERSAL_SUFFIXES)
+    def test_dot_segments_rejected_for_operator(
+        self,
+        web_app_with_oidc: Any,
+        mock_http_client: MockHttpClient,
+        suffix: str,
+    ) -> None:
+        operator = {"sub": "op-1", "name": "Op", "roles": ["operator"]}
+        with (
+            patch("meshcore_hub.web.app.get_session_user", return_value=operator),
+            patch("meshcore_hub.web.oidc.get_session_user", return_value=operator),
+        ):
+            client = TestClient(web_app_with_oidc)
+            response = client.put(f"/api/v1/nodes/{suffix}/abc", json={})
+        assert response.status_code == 400
+        assert mock_http_client.last_request_url is None
+
+    @pytest.mark.parametrize("suffix", TRAVERSAL_SUFFIXES)
+    def test_dot_segments_rejected_on_feeds_alias(
+        self, client: TestClient, mock_http_client: MockHttpClient, suffix: str
+    ) -> None:
+        response = client.get(f"/feeds/{suffix}")
+        assert response.status_code == 400
+        assert mock_http_client.last_request_url is None
+
+    def test_decoded_delimiters_stay_in_path(
+        self, client: TestClient, mock_http_client: MockHttpClient
+    ) -> None:
+        client.get("/api/v1/nodes/a%3Fb%23c%25d")
+        assert mock_http_client.last_request_url == "/api/v1/nodes/a%3Fb%23c%25d"
+
+    def test_anonymous_route_preview_forwarded(
+        self, client: TestClient, mock_http_client: MockHttpClient
+    ) -> None:
+        client.post("/api/v1/routes/preview", json={})
+        assert mock_http_client.last_request_url == "/api/v1/routes/preview"
+
+    def test_other_anonymous_route_posts_denied(
+        self, client: TestClient, mock_http_client: MockHttpClient
+    ) -> None:
+        response = client.post("/api/v1/routes/abc", json={})
+        assert response.status_code == 403
+        assert mock_http_client.last_request_url is None
+
+    @pytest.mark.parametrize("path", ["..", ".", "a/../b", "a/./b", "a\\..\\b"])
+    def test_has_dot_segments(self, path: str) -> None:
+        assert _has_dot_segments(path)
+
+    @pytest.mark.parametrize(
+        "path", ["", "v1/nodes", "v1/feeds/messages.xml", "v1/a..b/...", "v1/50%"]
+    )
+    def test_has_dot_segments_allows_normal_paths(self, path: str) -> None:
+        assert not _has_dot_segments(path)
 
 
 class TestCheckApiAccess:
