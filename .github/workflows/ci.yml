@@ -118,7 +118,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.12.5"
+          version: "0.14.0"
           enable-cache: true
 
       # --locked fails the job when uv.lock is out of date with pyproject.toml
