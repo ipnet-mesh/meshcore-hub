@@ -178,7 +178,7 @@ class TestGetMyProfile:
         """Valid API key + proxy-injected X-User-Id returns the full profile."""
         response = client_with_auth.get(
             "/api/v1/user/profile/me",
-            headers={**USER_HEADERS, "Authorization": "Bearer test-read-key"},
+            headers={**USER_HEADERS, "Authorization": "Bearer test-admin-key"},
         )
         assert response.status_code == 200
         data = response.json()
@@ -277,7 +277,7 @@ class TestGetProfile:
         """Valid key + matching identity header returns the full profile."""
         response = client_with_auth.get(
             f"/api/v1/user/profile/{sample_user_profile.id}",
-            headers={**USER_HEADERS, "Authorization": "Bearer test-read-key"},
+            headers={**USER_HEADERS, "Authorization": "Bearer test-admin-key"},
         )
         assert response.status_code == 200
         assert response.json()["user_id"] == TEST_USER_ID

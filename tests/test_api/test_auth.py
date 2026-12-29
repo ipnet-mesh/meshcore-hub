@@ -5,6 +5,12 @@ correctly with no behavioral regressions from the original == operator.
 """
 
 import base64
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from meshcore_hub.api.auth import IdentityHeaderMiddleware
 
 
 def _make_basic_auth(username: str, password: str) -> str:
@@ -205,6 +211,85 @@ class TestAdminAuthentication:
             },
         )
         assert response.status_code == 403
+
+
+class TestIdentityHeaderTrust:
+    """X-User-* headers are honoured only from the key the web proxy holds."""
+
+    FORGED = {"X-User-Id": "attacker", "X-User-Roles": "admin,operator"}
+
+    @pytest.mark.parametrize(
+        "method,path,body",
+        [
+            ("POST", "/api/v1/nodes/{pk}/tags", {"key": "k", "value": "v"}),
+            ("POST", "/api/v1/adoptions", {"public_key": "{pk}"}),
+            ("GET", "/api/v1/user/profile/me", None),
+        ],
+    )
+    def test_read_key_cannot_assert_identity(
+        self, client_with_auth, sample_node, method, path, body
+    ):
+        response = client_with_auth.request(
+            method,
+            path.replace("{pk}", sample_node.public_key),
+            json=body,
+            headers={"Authorization": "Bearer test-read-key", **self.FORGED},
+        )
+        assert response.status_code == 401
+
+    def test_read_key_cannot_see_admin_channels(self, client_with_auth):
+        admin = {"Authorization": "Bearer test-admin-key", **self.FORGED}
+        created = client_with_auth.post(
+            "/api/v1/channels",
+            json={"name": "Hidden", "key_hex": "AB" * 16, "visibility": "admin"},
+            headers=admin,
+        )
+        assert created.status_code == 201
+
+        def names(headers):
+            response = client_with_auth.get("/api/v1/channels", headers=headers)
+            assert response.status_code == 200
+            return [c["name"] for c in response.json()["items"]]
+
+        assert "Hidden" in names(admin)
+        assert "Hidden" not in names(
+            {"Authorization": "Bearer test-read-key", **self.FORGED}
+        )
+
+    @pytest.mark.parametrize(
+        "read_key,admin_key,authorization,kept",
+        [
+            (None, None, None, True),
+            ("r", None, "Bearer r", True),
+            ("r", None, "Bearer x", False),
+            ("r", None, None, False),
+            ("r", "a", "Bearer r", False),
+            ("r", "a", "Bearer a", True),
+            ("r", "a", "bearer a", True),
+            ("r", "a", "Basic a", False),
+            (None, "a", "Bearer \u00e9", False),
+        ],
+    )
+    async def test_trust_rules(self, read_key, admin_key, authorization, kept):
+        seen = {}
+
+        async def inner(scope, receive, send):
+            seen["headers"] = dict(scope["headers"])
+
+        headers = [(b"accept", b"*/*"), (b"x-user-id", b"u"), (b"x-user-roles", b"r")]
+        if authorization:
+            headers.append((b"authorization", authorization.encode("latin-1")))
+        state = SimpleNamespace(read_key=read_key, admin_key=admin_key)
+        scope = {
+            "type": "http",
+            "app": SimpleNamespace(state=state),
+            "headers": headers,
+        }
+        await IdentityHeaderMiddleware(inner)(scope, AsyncMock(), AsyncMock())
+
+        assert b"accept" in seen["headers"]
+        assert (b"x-user-id" in seen["headers"]) is kept
+        assert (b"x-user-roles" in seen["headers"]) is kept
 
 
 class TestMetricsAuthentication:

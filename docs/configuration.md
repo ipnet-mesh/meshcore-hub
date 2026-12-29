@@ -211,7 +211,7 @@ Web server, dashboard presentation, network metadata, and custom content. For th
 | `WEB_HOST` | `0.0.0.0` | Web server bind address |
 | `WEB_PORT` | `8080` | Web server port |
 | `API_BASE_URL` | `http://localhost:8000` | API endpoint URL |
-| `API_KEY` | _(none)_ | API key for web dashboard queries (optional — set if `API_READ_KEY` is set on the API) |
+| `API_KEY` | _(none)_ | API key for web dashboard queries (required if the API has keys set; must be the admin key when `API_ADMIN_KEY` is set, or logged-in users are treated as anonymous) |
 | `WEB_SECURITY_HEADERS` | `true` | Emit security headers (nosniff, frame denial, referrer/permissions policy) and a nonce-based Content-Security-Policy |
 | `WEB_CSP_EXTRA` | _(none)_ | Extra CSP directives appended to the default policy (e.g. `img-src https://tiles.example.com` for custom map tiles) |
 | `WEB_THEME` | `dark` | Default theme (`dark` or `light`); users can override via the navbar toggle |
