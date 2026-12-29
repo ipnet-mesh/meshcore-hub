@@ -37,22 +37,35 @@ The proxy uses a hardcoded per-endpoint, per-method mapping in `src/meshcore_hub
 | `v1/nodes` | GET | Open |
 | `v1/nodes/` | GET | Open |
 | `v1/nodes/` | POST, PUT, DELETE | `admin`, `operator` |
-| `v1/members` | GET | Open |
-| `v1/members` | POST, PUT, DELETE | `admin` |
+| `v1/user/profiles` | GET | Open |
+| `v1/user/profile` | GET | Open |
+| `v1/user/profile` | PUT | Any logged-in user |
 | `v1/messages` | GET | Open |
 | `v1/advertisements` | GET | Open |
+| `v1/packets` | GET | Open |
+| `v1/packet-groups` | GET | Open |
 | `v1/adoptions` | POST, DELETE | `admin`, `operator` |
+| `v1/channels` | GET | Open |
+| `v1/channels` | POST | `admin` |
+| `v1/channels/` | POST, PUT, DELETE | `admin` |
+| `v1/routes` | GET | Open |
 | `v1/routes` | POST | `admin`, `operator` |
+| `v1/routes/` | GET | Open |
 | `v1/routes/` | PUT, DELETE | `admin`, `operator` |
+| `v1/routes/preview` | POST | Open |
 | `v1/dashboard` | GET | Open |
 | `v1/trace-paths` | GET | Open |
 | `v1/telemetry` | GET | Open |
+| `v1/feeds` | GET | Open |
 
 - **Open** = no authentication required (anonymous OK, works with or without OIDC)
+- **Any logged-in user** = requires OIDC enabled + a valid session, regardless of role (the API still limits profile edits to the owner or an admin)
 - **`admin`** = requires OIDC enabled + user has the `admin` role
 - **`admin`, `operator`** = requires OIDC enabled + user has the `admin` *or* `operator` role
 - Method not listed for a matched prefix = denied
 - No prefix match = denied
+- The longest matching prefix applies
+- Paths containing `.` or `..` segments, in any encoding, are rejected with 400
 
 ### Client-Side Role Checks
 

@@ -16,14 +16,15 @@
     "map": "Kaart",
     "members": "Leden",
     "member": "Lid",
-    "admin": "Beheer",
     "tags": "Labels",
     "tag": "Label",
+    "channel": "Kanaal",
     "channels": "Kanalen",
     "routes": "Routes"
   },
   "common": {
     "filter": "Filter",
+    "filters": "Filters",
     "clear": "Wissen",
     "clear_filters": "Filters wissen",
     "search": "Zoeken",
@@ -85,6 +86,14 @@
     "view_details": "Details bekijken",
     "all_types": "Alle types",
     "all": "Alle",
+    "all_channels": "Alle kanalen",
+    "all_members": "Alle leden",
+    "all_operators": "Alle Operators",
+    "filter_member_label": "Lid",
+    "filter_operator_label": "Operator",
+    "filter_observer_label": "Waarnemer",
+    "filter_observer_enable": "Klik om deze waarnemer te tonen",
+    "filter_observer_disable": "Klik om deze waarnemer te verbergen",
     "node_type": "Knooppunttype",
     "show": "Toon",
     "search_placeholder": "Zoek op naam, ID of publieke sleutel...",
@@ -99,16 +108,16 @@
     "public_key": "Publieke sleutel",
     "received": "Ontvangen",
     "received_by": "Ontvangen door",
-    "receivers": "Ontvangers",
+    "observers": "Waarnemers",
+    "snr_db": "SNR (dB)",
+    "hops": "Hops",
     "from": "Van",
     "close": "sluiten",
     "unnamed": "Naamloos",
     "unnamed_node": "Naamloos knooppunt",
-    "all_operators": "Alle Operators",
-    "filter_operator_label": "Operator",
-    "filter_observer_label": "Waarnemer",
-    "filter_observer_enable": "Klik om deze waarnemer te tonen",
-    "filter_observer_disable": "Klik om deze waarnemer te verbergen",
+    "validation_invalid_number": "Waarde moet een geldig getal zijn",
+    "validation_invalid_boolean": "Waarde moet true, false, yes, no, 1 of 0 zijn",
+    "sort_by": "Sorteren op",
     "now": "Nu"
   },
   "links": {
@@ -138,6 +147,7 @@
   "node_types": {
     "chat": "Chat",
     "repeater": "Repeater",
+    "companion": "Companion",
     "room": "Ruimte",
     "unknown": "Onbekend"
   },
@@ -162,14 +172,61 @@
     "routes_empty": "Nog geen routes geconfigureerd."
   },
   "nodes": {
-    "scan_to_add": "Scan om als contact toe te voegen"
+    "scan_to_add": "Scan om als contact toe te voegen",
+    "ownership": "Eigendom",
+    "adopt": "Adopteren",
+    "release": "Vrijgeven",
+    "adopted_by": "Geadopteerd door {{name}}",
+    "adopted_by_prefix": "Geadopteerd door",
+    "not_adopted": "Dit knooppunt is door geen enkele operator geadopteerd.",
+    "adopt_success": "Knooppunt succesvol geadopteerd",
+    "release_success": "Knooppunt succesvol vrijgegeven",
+    "release_confirm": "Weet u zeker dat u dit knooppunt wilt vrijgeven?",
+    "sort": {
+      "last_seen_newest": "Laatst gezien (nieuwste)",
+      "last_seen_oldest": "Laatst gezien (oudste)",
+      "name_az": "Naam (A–Z)",
+      "name_za": "Naam (Z–A)",
+      "key_asc": "Publieke sleutel (oplopend)",
+      "key_desc": "Publieke sleutel (aflopend)"
+    }
   },
-  "advertisements": {},
+  "advertisements": {
+    "filter_route_type_label": "Advertentietype",
+    "route_type_all": "Alle",
+    "route_type_flood": "Flood & relay",
+    "route_type_direct": "Alleen zero-hop",
+    "route_type_unknown": "Onbekend",
+    "col_route_type": "Type",
+    "sort": {
+      "newest": "Tijd (nieuwste)",
+      "oldest": "Tijd (oudste)",
+      "node_az": "Knooppunt (A–Z)",
+      "node_za": "Knooppunt (Z–A)",
+      "key_asc": "Publieke sleutel (oplopend)",
+      "key_desc": "Publieke sleutel (aflopend)"
+    }
+  },
   "messages": {
     "type_direct": "Direct",
     "type_channel": "Kanaal",
     "type_contact": "Contact",
-    "type_public": "Publiek"
+    "type_public": "Publiek",
+    "spam": {
+      "filter_label": "Spam",
+      "show": "Mogelijke spam tonen",
+      "badge": "Spam"
+    },
+    "sort": {
+      "newest": "Tijd (nieuwste)",
+      "oldest": "Tijd (oudste)",
+      "type_az": "Type (A–Z)",
+      "type_za": "Type (Z–A)",
+      "from_az": "Van (A–Z)",
+      "from_za": "Van (Z–A)",
+      "message_az": "Bericht (A–Z)",
+      "message_za": "Bericht (Z–A)"
+    }
   },
   "packets": {
     "filter_event_type": "Gebeurtenistype",
@@ -193,6 +250,12 @@
     "col_source": "Bron",
     "col_route_type": "Routetype",
     "col_raw": "Ruw",
+    "receptions_title": "Ontvangsten",
+    "receptions_count": "Ontvangsten",
+    "reception_singular": "pad",
+    "reception_plural": "paden",
+    "col_path": "Pad",
+    "col_receptions": "Ontvangsten",
     "hops_hidden": "{{count}} hops verborgen",
     "path_nodes_title": "Knooppunten voor {{hash}}",
     "path_no_nodes": "Geen knooppunten gevonden",
@@ -206,7 +269,8 @@
       "oldest": "Tijd (oudste)",
       "event_az": "Gebeurtenis (A–Z)",
       "snr_high": "SNR (hoogste)",
-      "path_high": "Hops (meeste)"
+      "path_high": "Hops (meeste)",
+      "receptions_high": "Ontvangsten (meeste)"
     }
   },
   "map": {
@@ -227,10 +291,23 @@
     "empty_description": "Leden verschijnen hier zodra gebruikers inloggen en knooppunten adopteren."
   },
   "channels": {
+    "title": "Kanalen",
+    "add_channel": "Kanaal toevoegen",
+    "edit_channel": "Kanaal bewerken",
+    "delete_channel": "Kanaal verwijderen",
+    "delete_confirm": "Weet u zeker dat u kanaal {{name}} wilt verwijderen?",
+    "name_label": "Kanaalnaam",
+    "key_label": "Kanaalsleutel (hex)",
+    "visibility_label": "Zichtbaarheid",
     "visibility_community": "Community",
     "visibility_member": "Lid",
     "visibility_operator": "Operator",
-    "visibility_admin": "Beheerder"
+    "visibility_admin": "Beheerder",
+    "enabled_label": "Ingeschakeld",
+    "channel_hash_label": "Hash",
+    "disabled": "Uitgeschakeld",
+    "optgroup_standard": "Standaard",
+    "optgroup_custom": "Aangepast"
   },
   "routes": {
     "title": "Routes",
@@ -253,32 +330,32 @@
     "node_ids_label": "Padknooppunten",
     "node_ids_placeholder": "Zoek op naam of public key",
     "node_ids_help": "Zoek en voeg minimaal 2 knooppunten toe om het pad te definiëren.",
-    "search_nodes_placeholder": "Zoek op naam of public key\u2026",
+    "search_nodes_placeholder": "Zoek op naam of public key…",
     "path_label": "Padknooppunten",
     "path_help": "Zoek op knooppuntnaam of public key en selecteer uit de resultaten. Minimaal 2 unieke knooppunten vereist.",
-    "path_empty": "Geen padknooppunten geselecteerd \u2014 zoek hierboven om knooppunten toe te voegen.",
+    "path_empty": "Geen padknooppunten geselecteerd — zoek hierboven om knooppunten toe te voegen.",
     "observers_label": "Observers (optioneel)",
     "observers_help": "Beperk evaluatie tot specifieke observer-knooppunten. Leeg laten om alle observers te gebruiken.",
-    "observers_empty": "Geen observers geselecteerd \u2014 alle observers worden gebruikt.",
+    "observers_empty": "Geen observers geselecteerd — alle observers worden gebruikt.",
     "observers_placeholder": "Zoek om observer-knooppunten toe te voegen",
     "window_label": "Venster (uren)",
     "threshold_label": "Drempel",
     "clear_label": "Heldere drempel",
     "span_label": "Max span",
     "path_length_label": "Max padlengte",
-    "stats_matched_tip": "Matched / drempel \u2192 helder",
+    "stats_matched_tip": "Matched / drempel → helder",
     "stats_window_tip": "Lookback venster (uren)",
     "stats_width_tip": "Hash-prefixbreedte (bytes)",
     "stats_nodes_tip": "Geconfigureerde pad-knooppunten",
-    "stats_span_tip": "Max afstand tussen matched eindpunten (\u221E = onbeperkt)",
-    "stats_length_tip": "Max hops in pakketpad (\u221E = onbeperkt)",
-    "stats_observers_tip": "Observer-allow-list (\u221E = alle)",
+    "stats_span_tip": "Max afstand tussen matched eindpunten (∞ = onbeperkt)",
+    "stats_length_tip": "Max hops in pakketpad (∞ = onbeperkt)",
+    "stats_observers_tip": "Observer-allow-list (∞ = alle)",
     "enabled_label": "Ingeschakeld",
     "reversible_label": "Omkeerbaar (beide richtingen)",
     "disabled": "Uitgeschakeld",
-    "diagnosis_healthy": "Route is gezond \u2014 voldoende packets volgen het geconfigureerde pad.",
-    "diagnosis_unhealthy": "Route is ongezond \u2014 observers horen verkeer, maar onvoldoende packets volgen het geconfigureerde pad.",
-    "diagnosis_no_coverage": "Geen dekking \u2014 geen in-scope observer heeft packets gehoord in het venster. De route ligt mogelijk plat of geen observer is bereikbaar.",
+    "diagnosis_healthy": "Route is gezond — voldoende packets volgen het geconfigureerde pad.",
+    "diagnosis_unhealthy": "Route is ongezond — observers horen verkeer, maar onvoldoende packets volgen het geconfigureerde pad.",
+    "diagnosis_no_coverage": "Geen dekking — geen in-scope observer heeft packets gehoord in het venster. De route ligt mogelijk plat of geen observer is bereikbaar.",
     "quality_clear": "Goed",
     "quality_marginal": "Kritiek",
     "quality_failing": "Storing",
@@ -299,39 +376,54 @@
   "custom_page": {
     "failed_to_load": "Pagina laden mislukt"
   },
-  "admin": {
-    "access_denied": "Toegang geweigerd",
-    "admin_not_enabled": "De beheerinterface is niet ingeschakeld.",
-    "admin_enable_hint": "Stel <code>WEB_ADMIN_ENABLED=true</code> in om beheerfuncties in te schakelen.",
-    "welcome": "Welkom bij het beheerpaneel.",
-    "members_description": "Beheer netwerkleden en operators.",
-    "tags_description": "Beheer aangepaste labels en metadata voor netwerkknooppunten."
+  "auth": {
+    "login": "Inloggen",
+    "logout": "Uitloggen",
+    "login_required": "Inloggen vereist",
+    "admin_required": "Beheerderstoegang vereist",
+    "login_hint": "Log in om beheerfuncties te gebruiken",
+    "logged_in_as": "Ingelogd als {{name}}",
+    "session_expired": "Sessie verlopen, log opnieuw in",
+    "role_admin": "beheerder",
+    "role_member": "lid"
   },
-  "admin_members": {
-    "network_members": "Netwerkleden ({{count}})",
-    "member_id": "Lid-ID",
-    "member_id_hint": "Unieke identificatie (letters, cijfers, underscore)",
-    "empty_state_hint": "Klik op \"Lid toevoegen\" om het eerste lid aan te maken."
+  "user_profile": {
+    "title": "Profiel",
+    "your_profile": "Uw profiel",
+    "profile_updated": "Profiel succesvol bijgewerkt",
+    "save_profile": "Profiel opslaan",
+    "name_label": "Weergavenaam",
+    "name_placeholder": "Uw naam of voorkeursnaam",
+    "callsign_label": "Roepnaam",
+    "callsign_placeholder": "Roepnaam voor zendamateurs (bijv. W1ABC)",
+    "description_label": "Beschrijving",
+    "description_placeholder": "Een korte bio of beschrijving",
+    "url_label": "Website / profiellink",
+    "url_placeholder": "https://...",
+    "adopted_nodes": "Geadopteerde knooppunten",
+    "no_adopted_nodes": "Geen geadopteerde knooppunten",
+    "login_to_view": "Log in om uw profiel te bekijken",
+    "view_profile": "Profiel bekijken",
+    "edit_profile": "Profiel bewerken",
+    "role_operator": "Operator",
+    "role_member": "Lid",
+    "member_since": "Lid sinds {{date}}"
   },
-  "admin_node_tags": {
-    "select_node": "Selecteer knooppunt",
-    "select_node_placeholder": "-- Selecteer een knooppunt --",
-    "load_tags": "Labels laden",
-    "move_warning": "Dit verplaatst het label van het huidige knooppunt naar het bestemmingsknooppunt.",
-    "copy_all": "Alles kopiëren",
-    "copy_all_info": "Labels die al bestaan op het bestemmingsknooppunt worden overgeslagen. Originele labels blijven op dit knooppunt.",
-    "delete_all": "Alles verwijderen",
-    "delete_all_warning": "Alle labels worden permanent verwijderd.",
-    "destination_node": "Bestemmingsknooppunt",
-    "tag_key": "Label sleutel",
-    "for_this_node": "voor dit knooppunt",
-    "empty_state_hint": "Voeg hieronder een nieuw label toe.",
-    "select_a_node": "Selecteer een knooppunt",
-    "select_a_node_description": "Kies een knooppunt uit de vervolgkeuzelijst hierboven om de labels te bekijken en beheren.",
-    "copied_entities": "{{copied}} label(s) gekopieerd, {{skipped}} overgeslagen"
+  "members_page": {
+    "operators": "Operators",
+    "members": "Leden",
+    "node_count": "{{count}} knooppunten",
+    "empty_state": "Nog geen leden",
+    "empty_description": "Leden verschijnen hier zodra gebruikers inloggen en knooppunten adopteren."
   },
   "footer": {
     "powered_by": "Mogelijk gemaakt door",
     "tagline": "Off-Grid, Open-Source Versleutelde Berichten"
+  },
+  "errors": {
+    "go_home": "Naar startpagina",
+    "not_found": "Pagina niet gevonden",
+    "server_error": "Interne serverfout",
+    "unexpected": "Er is een onverwachte fout opgetreden"
   }
 }
