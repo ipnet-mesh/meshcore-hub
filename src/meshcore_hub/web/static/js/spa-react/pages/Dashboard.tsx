@@ -26,6 +26,7 @@ import {
   useAppConfig,
 } from "@/context/AppConfigContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
 import {
@@ -152,21 +153,23 @@ function ChartCard({
 }) {
   return (
     <div
-      className="card bg-base-100 shadow-xl panel-accent"
+      className="card surface"
       style={panelStyle(colorVar)}
     >
       <div className="card-body">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="card-title text-base">
-              {icon}
+              {icon && (
+                <span className="text-[var(--panel-color)]">{icon}</span>
+              )}
               {title}
             </h2>
-            <p className="text-xs opacity-80">{subtitle}</p>
+            <p className="text-xs opacity-70">{subtitle}</p>
           </div>
           {value !== undefined && (
             <div
-              className="text-3xl font-bold leading-none"
+              className="text-3xl font-semibold tabular-nums leading-none"
               style={{ color: `var(${colorVar})` }}
             >
               {formatNumber(value)}
@@ -246,6 +249,7 @@ export function DashboardPage() {
   const config = useAppConfig();
   const { formatDateTime } = useFormatDateTime();
   usePageTitle("entities.dashboard");
+  useThemeColors();
 
   const features = config.features ?? {};
   const showNodes = features.nodes !== false;
@@ -571,12 +575,12 @@ export function DashboardPage() {
         <div className={`grid grid-cols-1 ${gridCols(bottomCount)} gap-6`}>
           {showAdverts && (
             <div
-              className="card bg-base-100 shadow-xl panel-accent min-w-0"
+              className="card surface min-w-0"
               style={panelStyle("--color-adverts")}
             >
               <div className="card-body">
-                <h2 className="card-title">
-                  <IconAdvertisements className="h-6 w-6" />
+                <h2 className="card-title text-base">
+                  <IconAdvertisements className="h-5 w-5 text-[var(--panel-color)]" />
                   {t("common.recent_entity", {
                     entity: t("entities.advertisements"),
                   })}
@@ -617,7 +621,7 @@ export function DashboardPage() {
                                   </div>
                                 </Link>
                                 {friendlyName && (
-                                  <div className="text-xs opacity-50 font-mono max-w-[10rem] truncate">
+                                  <div className="text-xs opacity-70 font-mono max-w-[10rem] truncate">
                                     {ad.public_key.slice(0, 12)}...
                                   </div>
                                 )}
@@ -650,12 +654,12 @@ export function DashboardPage() {
 
           {showMessages && channelEntries.length > 0 && (
             <div
-              className="card bg-base-100 shadow-xl panel-accent min-w-0"
+              className="card surface min-w-0"
               style={panelStyle("--color-messages")}
             >
               <div className="card-body">
-                <h2 className="card-title">
-                  <IconChannel className="h-6 w-6" />
+                <h2 className="card-title text-base">
+                  <IconChannel className="h-5 w-5 text-[var(--panel-color)]" />
                   {t("dashboard.recent_channel_messages")}
                 </h2>
                 <div className="space-y-4">
@@ -666,13 +670,13 @@ export function DashboardPage() {
                           {labelForChannel(channel)}
                         </span>
                       </h3>
-                      <div className="space-y-1 pl-2 border-l-2 border-base-300">
+                      <div className="space-y-1 pl-3 border-l border-hairline">
                         {messages.map((msg, i) => (
                           <div
                             key={`${channel}-${msg.received_at}-${i}`}
                             className="text-sm"
                           >
-                            <span className="text-xs opacity-50">
+                            <span className="text-xs opacity-70 tabular-nums">
                               {formatTimeShort(msg.received_at)}
                             </span>{" "}
                             <span

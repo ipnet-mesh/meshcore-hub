@@ -18,14 +18,14 @@ export function StatCard({
 }: StatCardProps) {
   return (
     <div
-      className="stat bg-base-200 rounded-box shadow-sm panel-accent !py-2"
+      className="stat rounded-box panel-accent !py-3"
       style={{ "--panel-color": color } as React.CSSProperties}
     >
-      <div className="stat-figure" style={{ color }}>
+      <div className="stat-figure icon-chip p-2.5">
         {icon}
       </div>
       <div className="stat-title">{title}</div>
-      <div className="stat-value text-3xl">{formatNumber(value)}</div>
+      <div className="stat-value text-3xl font-semibold tabular-nums" style={{ color }}>{formatNumber(value)}</div>
       {description && <div className="stat-desc">{description}</div>}
     </div>
   );

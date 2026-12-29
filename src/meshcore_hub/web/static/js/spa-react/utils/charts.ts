@@ -97,8 +97,10 @@ export const ChartColors = {
     return withAlpha(this.routes, 0.1);
   },
 
-  grid: "oklch(0.4 0 0 / 0.2)",
-  text: "oklch(0.7 0 0)",
+  grid: "oklch(0.6 0 0 / 0.14)",
+  get text() {
+    return getCSSColor("--color-chart-text", "oklch(0.7 0 0)");
+  },
   tooltipBg: "oklch(0.25 0 0)",
   tooltipText: "oklch(0.9 0 0)",
   tooltipBorder: "oklch(0.4 0 0)",
@@ -145,6 +147,8 @@ function createChartOptions(showLegend: boolean): ChartOptions<"line"> {
         bodyColor: ChartColors.tooltipText,
         borderColor: ChartColors.tooltipBorder,
         borderWidth: 1,
+        padding: 10,
+        cornerRadius: 8,
         callbacks: {
           label: (ctx: TooltipItem<"line">) => {
             const label = ctx.dataset.label || "";
@@ -156,11 +160,11 @@ function createChartOptions(showLegend: boolean): ChartOptions<"line"> {
     },
     scales: {
       x: {
-        grid: { color: ChartColors.grid },
+        grid: { display: false },
         ticks: {
           color: ChartColors.text,
-          maxRotation: 45,
-          minRotation: 45,
+          maxRotation: 0,
+          autoSkipPadding: 12,
           maxTicksLimit: 10,
         },
       },
@@ -237,7 +241,7 @@ export function buildLineChart(
           backgroundColor,
           fill,
           tension: 0.3,
-          pointRadius: 2,
+          pointRadius: 0,
           pointHoverRadius: 5,
         },
       ],
@@ -263,7 +267,7 @@ export function buildActivityChart(
       backgroundColor: ChartColors.advertsFill,
       fill: true,
       tension: 0.3,
-      pointRadius: 2,
+      pointRadius: 0,
       pointHoverRadius: 5,
     });
   }
@@ -277,7 +281,7 @@ export function buildActivityChart(
       backgroundColor: ChartColors.messagesFill,
       fill: true,
       tension: 0.3,
-      pointRadius: 2,
+      pointRadius: 0,
       pointHoverRadius: 5,
     });
   }
@@ -322,6 +326,8 @@ export function buildStackedBar(
           bodyColor: ChartColors.tooltipText,
           borderColor: ChartColors.tooltipBorder,
           borderWidth: 1,
+          padding: 10,
+          cornerRadius: 8,
           callbacks: {
             label: (ctx: TooltipItem<"bar">) => {
               const ds = ctx.dataset as StackedBarDataset;
@@ -394,7 +400,7 @@ export function buildRoutesTrend(
       fill: false,
       tension: 0.3,
       cubicInterpolationMode: "monotone",
-      pointRadius: 2,
+      pointRadius: 0,
       pointHoverRadius: 5,
       spanGaps: true,
       _matched: history.map((d) => d.matched_count || 0),
@@ -480,6 +486,8 @@ export function buildRouteDetailStrip(
           bodyColor: ChartColors.tooltipText,
           borderColor: ChartColors.tooltipBorder,
           borderWidth: 1,
+          padding: 10,
+          cornerRadius: 8,
           callbacks: {
             title: (ctx: TooltipItem<"bar">[]) => ctx[0].dataset.label || "",
             label: (ctx: TooltipItem<"bar">) => {

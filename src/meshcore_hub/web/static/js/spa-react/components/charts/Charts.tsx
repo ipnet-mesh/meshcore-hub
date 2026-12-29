@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Bar, Line } from "react-chartjs-2";
 import { useTranslation } from "react-i18next";
 
+import { useThemeColors } from "@/hooks/useThemeColors";
 import {
   buildActivityChart,
   buildLineChart,
@@ -31,6 +32,7 @@ export function ActivityChart({
   advertData: ActivitySeries | null;
   messageData: ActivitySeries | null;
 }) {
+  useThemeColors();
   const { t } = useTranslation();
   const cfg = buildActivityChart(advertData, messageData, t);
   return (
@@ -53,6 +55,7 @@ export function TrendLineChart({
   backgroundColor: string;
   fill?: boolean;
 }) {
+  useThemeColors();
   const cfg = buildLineChart(data, label, borderColor, backgroundColor, fill);
   return (
     <ChartFrame className="h-32">
@@ -68,6 +71,7 @@ export function StackedBarChart({
   buckets: BreakdownBucket[] | null;
   colors: string[];
 }) {
+  useThemeColors();
   const cfg = buildStackedBar(buckets, colors);
   return (
     <ChartFrame className="h-32">
@@ -81,6 +85,7 @@ export function RoutesTrendChart({
 }: {
   routes: RouteOverviewEntry[] | null;
 }) {
+  useThemeColors();
   const { t } = useTranslation();
   const cfg = buildRoutesTrend(routes, t);
   return (
@@ -91,6 +96,7 @@ export function RoutesTrendChart({
 }
 
 export function RouteDetailStrip({ data }: { data: RouteHistory | undefined }) {
+  useThemeColors();
   const { t } = useTranslation();
   const cfg = buildRouteDetailStrip(data, t);
   return (

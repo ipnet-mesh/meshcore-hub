@@ -1,4 +1,4 @@
-import { type ComponentType, type SVGProps } from "react";
+import { type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -31,6 +31,7 @@ import {
 import { useAppConfig, useFeatures } from "@/context/AppConfigContext";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useThemeColors } from "@/hooks/useThemeColors";
 import type { RadioConfigDisplay } from "@/types/config";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
@@ -69,16 +70,12 @@ function NavCard({
       data-testid="hero-card"
       data-hero-href={href}
       className="w-20 h-20 sm:w-[6.75rem] sm:h-[6.75rem]
-        border border-base-content/20 rounded-box
-        hover:scale-105 hover:border-base-content/40
-        transition-all duration-200 ease-out
-        flex flex-col items-center justify-center gap-2
-        bg-base-200/50 hover:bg-base-200
-        group"
+        border border-hairline rounded-box surface-interactive
+        flex flex-col items-center justify-center gap-1.5 sm:gap-2"
     >
       <span
-        className="w-7 h-7 sm:w-9 sm:h-9 flex items-center justify-center"
-        style={{ color: `var(${colorVar})` }}
+        className="icon-chip w-9 h-9 sm:w-12 sm:h-12 p-1.5 sm:p-2.5"
+        style={{ "--panel-color": `var(${colorVar})` } as CSSProperties}
       >
         <Icon className="w-full h-full" />
       </span>
@@ -117,14 +114,14 @@ function RadioTiles({ rc }: { rc?: RadioConfigDisplay }) {
       {tiles.map(({ icon: Icon, label, value }) => (
         <div
           key={label}
-          className="flex flex-col items-center justify-center gap-1.5 p-3
-            border border-base-content/10 rounded-box text-center"
+          className="flex flex-col items-center justify-center gap-1.5 px-2 py-3
+            rounded-box panel-accent text-center"
         >
           <span className="radio-tile-icon w-6 h-6">
             <Icon className="w-full h-full" />
           </span>
           <span className="text-xs opacity-70 leading-tight">{label}</span>
-          <span className="text-sm font-semibold leading-tight">
+          <span className="text-sm lg:max-xl:text-xs font-semibold leading-tight">
             {String(value)}
           </span>
         </div>
@@ -138,6 +135,7 @@ export function HomePage() {
   const config = useAppConfig();
   const features = useFeatures();
   usePageTitle();
+  useThemeColors();
 
   const networkName = config.network_name || "MeshCore Network";
   const logoUrl = config.logo_url || "/static/img/logo.svg";
@@ -275,7 +273,7 @@ export function HomePage() {
   return (
     <>
       <div
-        className={`${showStats ? "grid grid-cols-1 lg:grid-cols-3 gap-6" : ""} bg-base-100 rounded-box shadow-xl p-6`}
+        className={`${showStats ? "grid grid-cols-1 lg:grid-cols-3 gap-6" : ""} surface p-6`}
       >
         <div
           className={`flex flex-col ${showStats ? "lg:col-span-2" : ""}`}
@@ -288,7 +286,7 @@ export function HomePage() {
                 className={`theme-logo ${logoInvertLight ? "theme-logo--invert-light" : ""} h-24 w-24 sm:h-36 sm:w-36`}
               />
               <div className="flex flex-col justify-center">
-                <h1 className="hero-title text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight">
+                <h1 className="hero-title text-3xl sm:text-5xl lg:text-6xl font-bold">
                   {networkName}
                 </h1>
                 {config.network_city && config.network_country && (
@@ -327,7 +325,7 @@ export function HomePage() {
                   <Link
                     key={page.slug}
                     to={page.url}
-                    className="btn btn-outline border-base-content/20"
+                    className="btn btn-outline border-hairline font-medium"
                   >
                     <IconPage className="h-5 w-5 mr-2" />
                     {page.title}
@@ -385,10 +383,10 @@ export function HomePage() {
         className={`grid grid-cols-1 md:grid-cols-2 ${showRadioPanel && showMembersPanel && showActivityChart ? "lg:grid-cols-3" : ""} gap-6 mt-6`}
       >
         {showRadioPanel && (
-          <div className="card bg-base-100 shadow-xl">
+          <div className="card surface">
             <div className="card-body">
-              <h2 className="card-title">
-                <IconInfo className="h-6 w-6" />
+              <h2 className="card-title text-base">
+                <IconInfo className="h-5 w-5 opacity-70" />
                 {t("home.network_info")}
               </h2>
               <div className="mt-2">
@@ -399,10 +397,10 @@ export function HomePage() {
         )}
 
         {showMembersPanel && (
-          <div className="card bg-base-100 shadow-xl">
+          <div className="card surface">
             <div className="card-body">
-              <h2 className="card-title">
-                <IconMembers className="h-6 w-6" />
+              <h2 className="card-title text-base">
+                <IconMembers className="h-5 w-5 opacity-70" />
                 {t("entities.members")}
               </h2>
               <div className="grid grid-cols-1 gap-4 mt-2">
@@ -424,10 +422,10 @@ export function HomePage() {
         )}
 
         {showActivityChart && (
-          <div className="card bg-base-100 shadow-xl">
+          <div className="card surface">
             <div className="card-body">
-              <h2 className="card-title">
-                <IconChart className="h-6 w-6" />
+              <h2 className="card-title text-base">
+                <IconChart className="h-5 w-5 opacity-70" />
                 {t("home.network_activity")}
               </h2>
               <p className="text-sm opacity-70 mb-2">
