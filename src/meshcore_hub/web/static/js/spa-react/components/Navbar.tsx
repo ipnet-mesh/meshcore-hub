@@ -1,4 +1,4 @@
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 
 import { useAppConfig } from "@/context/AppConfigContext";
 import { useNavItems } from "@/hooks/useNavItems";
@@ -16,10 +16,10 @@ export function Navbar() {
   return (
     <div className="navbar app-navbar">
       <div className="navbar-start">
-        <NavLink to="/" end className="btn btn-ghost text-lg font-semibold tracking-tight max-w-full flex-nowrap justify-start">
+        <Link to="/" className="btn btn-ghost text-lg font-semibold tracking-tight max-w-full flex-nowrap justify-start">
           <img src={config.logo_url} alt={config.network_name} className={logoClass} />
           <span className="truncate">{config.network_name}</span>
-        </NavLink>
+        </Link>
       </div>
       <div className="navbar-center hidden lg:flex">
         <ul className="menu menu-horizontal px-1">
