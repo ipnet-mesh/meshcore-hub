@@ -73,7 +73,7 @@ export function SortableTableHeader({
         onClick={(e) => e.stopPropagation()}
       >
         {label}
-        <span className="text-xs opacity-50">{indicator}</span>
+        <span className="text-xs opacity-70">{indicator}</span>
       </Link>
     </th>
   );

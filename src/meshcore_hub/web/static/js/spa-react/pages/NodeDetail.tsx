@@ -434,7 +434,7 @@ export function NodeDetailPage() {
         (isOperator || isAdmin) &&
         (adoptedBy.user_id === config.user.sub || isAdmin);
       adoptionCard = (
-        <div className="card bg-base-100 shadow-xl h-full" data-testid="adoption-card">
+        <div className="card surface h-full" data-testid="adoption-card">
           <div className="card-body">
             <h2 className="card-title">{t("nodes.ownership")}</h2>
             <div className="flex items-center justify-between">
@@ -463,7 +463,7 @@ export function NodeDetailPage() {
       );
     } else if (isOperator || isAdmin) {
       adoptionCard = (
-        <div className="card bg-base-100 shadow-xl h-full" data-testid="adoption-card">
+        <div className="card surface h-full" data-testid="adoption-card">
           <div className="card-body">
             <h2 className="card-title">{t("nodes.ownership")}</h2>
             <p className="text-sm opacity-70">{t("nodes.not_adopted")}</p>
@@ -483,7 +483,7 @@ export function NodeDetailPage() {
   }
 
   const publicKeyCard = (
-    <div className="card bg-base-100 shadow-xl">
+    <div className="card surface">
       <div className="card-body">
         <div>
           <h3 className="font-semibold opacity-70 mb-2">
@@ -639,7 +639,7 @@ export function NodeDetailPage() {
 
       {hasCoords && lat != null && lon != null ? (
         <div
-          className="relative rounded-box overflow-hidden mb-6 shadow-xl"
+          className="relative isolate rounded-box overflow-hidden mb-6 border border-hairline"
           style={{ height: 180 }}
           data-testid="node-mini-map"
         >
@@ -670,7 +670,7 @@ export function NodeDetailPage() {
           </div>
         </div>
       ) : (
-        <div className="card bg-base-100 shadow-xl mb-6">
+        <div className="card surface mb-6">
           <div className="card-body flex-row items-center gap-4">
             <MeshQrCode value={qrUrl} data-testid="contact-qr" />
             <p className="text-sm opacity-70">{t("nodes.scan_to_add")}</p>
@@ -688,7 +688,7 @@ export function NodeDetailPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="card bg-base-100 shadow-xl">
+        <div className="card surface">
           <div className="card-body">
             <h2 className="card-title">
               {t("common.recent_entity", {
@@ -771,7 +771,7 @@ export function NodeDetailPage() {
           </div>
         </div>
 
-        <div className="card bg-base-100 shadow-xl">
+        <div className="card surface">
           <div className="card-body">
             <h2 className="card-title">{t("entities.tags")}</h2>
             {tagsTable}

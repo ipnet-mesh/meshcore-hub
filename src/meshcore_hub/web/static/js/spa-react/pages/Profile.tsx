@@ -49,7 +49,7 @@ function MemberSince({ createdAt }: { createdAt?: string | null }) {
   const { formatDateTime } = useFormatDateTime();
   if (!createdAt) return null;
   return (
-    <p className="text-sm opacity-60 mt-2">
+    <p className="text-sm opacity-70 mt-2">
       {t("user_profile.member_since", {
         date: formatDateTime(createdAt, {
           year: "numeric",
@@ -98,7 +98,7 @@ function AdoptedNodesCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={`card bg-base-100 shadow-xl ${className ?? ""}`}>
+    <div className={`card surface ${className ?? ""}`}>
       <div className="card-body">
         <h2 className="card-title">{t("user_profile.adopted_nodes")}</h2>
         {profile.nodes && profile.nodes.length > 0 ? (
@@ -287,7 +287,7 @@ function PublicProfileView({ id }: { id: string }) {
       </PageHeader>
 
       {editMode && isAdmin ? (
-        <div className="card bg-base-100 shadow-xl">
+        <div className="card surface">
           <div className="card-body">
             <h2 className="card-title">{t("user_profile.edit_profile")}</h2>
             <RoleBadges roles={profile.roles} />
@@ -304,7 +304,7 @@ function PublicProfileView({ id }: { id: string }) {
           </div>
         </div>
       ) : (
-        <div className="card bg-base-100 shadow-xl">
+        <div className="card surface">
           <div className="card-body">
             <h2 className="card-title">
               {profile.name || t("common.unnamed")}
@@ -385,7 +385,7 @@ function OwnProfileView() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div>
-          <div className="card bg-base-100 shadow-xl">
+          <div className="card surface">
             <div className="card-body">
               <h2 className="card-title">{t("user_profile.your_profile")}</h2>
               <RoleBadges roles={profile.roles} />

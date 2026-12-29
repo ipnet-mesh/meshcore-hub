@@ -73,7 +73,7 @@ export function CustomPagePage() {
       <Breadcrumbs
         items={[{ label: t("entities.home"), to: "/" }, { label: page.title }]}
       />
-      <div className="card bg-base-100 shadow-xl">
+      <div className="card surface">
         <div className="card-body overflow-x-auto">
           <Markdown>{page.content_markdown}</Markdown>
         </div>

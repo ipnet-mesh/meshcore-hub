@@ -61,7 +61,7 @@ export function FilterToggle({ open, onChange }: FilterToggleProps) {
   const { t } = useTranslation();
   return (
     <label className="label cursor-pointer gap-2" title={t("common.filters")}>
-      <span className="text-sm opacity-80 flex items-center gap-1">
+      <span className="text-sm text-base-content/70 flex items-center gap-1">
         <IconFilter className="w-4 h-4" /> {t("common.filters")}
       </span>
       <input

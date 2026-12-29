@@ -109,7 +109,7 @@ export function PacketDetail() {
       {packet && (
         <>
           {packet.redacted && <RedactedNotice />}
-          <div className="card bg-base-100 shadow-sm">
+          <div className="card surface">
             <div className="card-body">
               <DefinitionGrid>
                 <Field label={t("common.time")}>

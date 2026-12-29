@@ -471,7 +471,7 @@ function DetailContent({
         <div className="mb-3 min-w-0">
           <RouteDetailStrip data={history} />
           {historyData.length > 0 && (
-            <div className="flex text-xs opacity-50 mt-0.5 min-w-0">
+            <div className="flex text-xs opacity-70 mt-0.5 min-w-0">
               {historyData.map((d, i) => (
                 <span key={d.date} className="flex-1 text-center min-w-0 truncate">
                   {i === historyData.length - 1
@@ -544,7 +544,7 @@ function RouteCard({
 
   return (
     <div
-      className="card bg-base-100 shadow-xl h-full min-w-0"
+      className="card surface h-full min-w-0"
       data-testid="route-card"
       data-route-label={`${route.from_label} → ${route.to_label}`}
     >
@@ -659,7 +659,7 @@ function NodeSearchResultRow({
       >
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-medium truncate">{name}</span>
-          <span className="block text-xs opacity-50 font-mono truncate">
+          <span className="block text-xs opacity-70 font-mono truncate">
             {node.public_key}
           </span>
         </span>
@@ -907,7 +907,7 @@ function RouteModal({
                   autoComplete="off"
                 />
                 {availPathResults.length > 0 && (
-                  <ul className="menu bg-base-200 rounded-box absolute z-50 left-0 right-0 top-full mt-1 p-2 shadow-lg max-h-60 overflow-auto">
+                  <ul className="menu surface-floating absolute z-50 left-0 right-0 top-full mt-1 p-2 max-h-60 overflow-auto">
                     {availPathResults.map((n) => (
                       <NodeSearchResultRow
                         key={n.public_key}
@@ -921,7 +921,7 @@ function RouteModal({
                   </ul>
                 )}
               </div>
-              <p className="text-xs opacity-50 mt-1">{t("routes.path_help")}</p>
+              <p className="text-xs opacity-70 mt-1">{t("routes.path_help")}</p>
               <div className="flex flex-wrap items-center gap-1 mt-2 min-h-[2.5rem] p-2 bg-base-200 rounded-box">
                 {pathNodes.length === 0 ? (
                   <span className="text-sm opacity-40">
@@ -990,7 +990,7 @@ function RouteModal({
                   autoComplete="off"
                 />
                 {availObsResults.length > 0 && (
-                  <ul className="menu bg-base-200 rounded-box absolute z-50 left-0 right-0 top-full mt-1 p-2 shadow-lg max-h-60 overflow-auto">
+                  <ul className="menu surface-floating absolute z-50 left-0 right-0 top-full mt-1 p-2 max-h-60 overflow-auto">
                     {availObsResults.map((n) => (
                       <NodeSearchResultRow
                         key={n.public_key}
@@ -1004,7 +1004,7 @@ function RouteModal({
                   </ul>
                 )}
               </div>
-              <p className="text-xs opacity-50 mt-1">
+              <p className="text-xs opacity-70 mt-1">
                 {t("routes.observers_help")}
               </p>
               <div className="flex flex-wrap items-center gap-1 mt-2 min-h-[2.5rem] p-2 bg-base-200 rounded-box">
