@@ -106,6 +106,7 @@ jobs:
 
       - name: Build and push Docker image
         if: steps.decide.outputs.changed == 'true'
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: ./upstream
@@ -117,15 +118,19 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Delete old untagged package versions
+      # Don't prune "untagged" package versions here: the per-platform manifests
+      # behind every tagged multi-arch image are themselves untagged, so
+      # actions/delete-package-versions breaks published releases (#416).
+      - name: Verify both platforms can be pulled
         if: steps.decide.outputs.changed == 'true'
-        continue-on-error: true
-        uses: actions/delete-package-versions@v5
-        with:
-          package-name: meshcore-mqtt-broker
-          package-type: container
-          delete-only-untagged-versions: "true"
-          min-versions-to-keep: 10
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          for platform in linux/amd64 linux/arm64; do
+            docker pull --quiet --platform "$platform" "$IMAGE"
+            docker image rm "$IMAGE"  # one digest can only hold one platform locally
+          done
 
       - name: Skip build (unchanged)
         if: steps.decide.outputs.changed != 'true'
