@@ -148,14 +148,92 @@ html { scroll-padding-top: 5rem; }
     border: 1px solid var(--color-hairline);
 }
 
+/* ==========================================================================
+   Homepage Hero & Navigation Tiles
+   ========================================================================== */
+
+/* Drawing sits behind the hero text and fades out towards it */
+.mesh-backdrop {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.25;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to left, #000 35%, transparent 90%);
+    mask-image: linear-gradient(to left, #000 35%, transparent 90%);
+}
+
+@media (min-width: 1024px) {
+    .mesh-backdrop {
+        width: 62%;
+        opacity: 0.85;
+    }
+}
+
+.mesh-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mesh-pulse 6s ease-in-out infinite;
+}
+
+@keyframes mesh-pulse {
+    0%, 100% { transform: scale(0.8); }
+    50% { transform: scale(1.25); }
+}
+
+/* Large navigation tile, filled with a tint of its section color */
+.nav-tile {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid color-mix(in oklab, var(--panel-color) 25%, transparent);
+    background-color: color-mix(in oklab, var(--panel-color) 12%, var(--color-base-100));
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-tile:hover {
+    border-color: color-mix(in oklab, var(--panel-color) 60%, transparent);
+    background-color: color-mix(in oklab, var(--panel-color) 20%, var(--color-base-100));
+}
+
+.nav-tile:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.nav-tile-icon {
+    position: absolute;
+    right: -0.75rem;
+    bottom: -1rem;
+    width: 5rem;
+    height: 5rem;
+    color: var(--panel-color);
+    opacity: 0.35;
+    pointer-events: none;
+}
+
+@media (min-width: 640px) {
+    .nav-tile-icon {
+        right: -1rem;
+        bottom: -1.25rem;
+        width: 7rem;
+        height: 7rem;
+    }
+}
+
 /* Route-health strip grid (dashboard widget).
    Each cell is a fixed-width colored square; the row flexes so long
    route labels truncate while the strip stays compact. */
 .route-health-cell {
     width: 14px;
-    height: 14px;
+    height: 20px;
     border-radius: 3px;
     display: inline-block;
+}
+
+@media (min-width: 640px) {
+    .route-health-cell { width: 28px; }
 }
 
 .radio-tile-icon {
@@ -619,4 +697,6 @@ footer.footer {
     *::after {
         transition-duration: 0.01ms !important;
     }
+
+    .mesh-pulse { animation: none; }
 }

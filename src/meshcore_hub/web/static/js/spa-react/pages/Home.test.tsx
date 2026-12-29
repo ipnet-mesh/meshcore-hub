@@ -56,4 +56,34 @@ describe("Home", () => {
       expect(document.querySelector(".loading-spinner")).not.toBeNull();
     });
   });
+
+  const ALL = [
+    "/dashboard", "/nodes", "/advertisements", "/routes", "/channels",
+    "/messages", "/packets", "/map", "/members",
+  ];
+  const hrefs = (selector: string) =>
+    [...document.querySelectorAll(selector)].map((el) =>
+      el.getAttribute("data-hero-href"),
+    );
+  const LARGE = '[data-hero-size="large"]';
+
+  it("links every enabled section, with four shown large", async () => {
+    mockHomeApi();
+    renderWithProviders(<Home />);
+    await screen.findAllByTestId("hero-card");
+    expect(hrefs('[data-testid="hero-card"]').sort()).toEqual([...ALL].sort());
+    expect(hrefs(LARGE)).toEqual(["/dashboard", "/nodes", "/messages", "/map"]);
+  });
+
+  it("backfills large tiles when a primary section is disabled", async () => {
+    mockHomeApi();
+    renderWithProviders(<Home />, {
+      config: makeConfig({ features: { map: false, dashboard: false } }),
+    });
+    await screen.findAllByTestId("hero-card");
+    expect(hrefs(LARGE)).toEqual([
+      "/nodes", "/messages", "/advertisements", "/routes",
+    ]);
+    expect(hrefs('[data-testid="hero-card"]')).toHaveLength(ALL.length - 2);
+  });
 });

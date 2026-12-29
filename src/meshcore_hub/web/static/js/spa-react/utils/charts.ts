@@ -186,6 +186,18 @@ function createChartOptions(showLegend: boolean): ChartOptions<"line"> {
   };
 }
 
+/** Small trend line: no axes or grid, values available from the tooltip. */
+function compactOptions(): ChartOptions<"line"> {
+  return {
+    ...createChartOptions(false),
+    layout: { padding: 4 },
+    scales: {
+      x: { display: false },
+      y: { display: false, beginAtZero: true },
+    },
+  };
+}
+
 function formatDateLabels(data: { date: string }[]): string[] {
   // Backend buckets are UTC date-only strings ("%Y-%m-%d"). Parse them as
   // UTC and format with an explicit timeZone so users in negative UTC
@@ -228,6 +240,7 @@ export function buildLineChart(
   borderColor: string,
   backgroundColor: string,
   fill: boolean,
+  compact = false,
 ): ChartConfig<"line"> | null {
   if (!data || !data.data || data.data.length === 0) return null;
   return {
@@ -246,7 +259,7 @@ export function buildLineChart(
         },
       ],
     },
-    options: createChartOptions(false),
+    options: compact ? compactOptions() : createChartOptions(false),
   };
 }
 
