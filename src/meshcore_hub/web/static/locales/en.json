@@ -20,7 +20,8 @@
     "tag": "Tag",
     "channel": "Channel",
     "channels": "Channels",
-    "routes": "Routes"
+    "routes": "Routes",
+    "repeaters": "Repeaters"
   },
   "common": {
     "filter": "Filter",
@@ -271,7 +272,10 @@
       "snr_high": "SNR (highest)",
       "path_high": "Hops (most)",
       "receptions_high": "Receptions (most)"
-    }
+    },
+    "filter_path_node": "Passed Through",
+    "filter_path_node_help": "First 1-3 bytes of a repeater public key, as 2, 4 or 6 hex characters",
+    "path_node_packets": "Packets through {{hash}} →"
   },
   "map": {
     "show_labels": "Show Labels",
@@ -284,7 +288,16 @@
     "gps_description": "Nodes are placed on the map based on GPS coordinates from node reports or manual tags.",
     "owner": "Owner:",
     "role": "Role:",
-    "select_destination_node": "-- Select destination node --"
+    "select_destination_node": "-- Select destination node --",
+    "show_links": "Show Links",
+    "min_packets": "Min Packets",
+    "links_legend": "Link SNR:",
+    "snr_strong": "0 dB or more",
+    "snr_fair": "-10 to 0 dB",
+    "snr_weak": "Below -10 dB",
+    "snr_unknown": "Not measured",
+    "links_dashed": "Dashed: inferred from distance",
+    "links_hidden": "{{count}} links hidden: ambiguous or no location"
   },
   "members": {
     "empty_state_description": "No members yet.",
@@ -425,5 +438,36 @@
     "not_found": "Page not found",
     "server_error": "Internal server error",
     "unexpected": "An unexpected error occurred"
+  },
+  "topology": {
+    "period": "Period",
+    "days_short": "{{count}}d",
+    "repeaters_intro": "Repeaters ranked by the flood packets they passed on, as seen by observers. Path hashes are short, so some match more than one node.",
+    "relayed_total": "{{count}} relayed packets observed",
+    "match": "Match",
+    "share": "Share",
+    "share_help": "Share of all relayed packets that crossed this repeater. Packets can cross several, so shares add up to more than 100%.",
+    "per_day": "Per Day",
+    "candidates": "{{count}} possible nodes",
+    "no_data": "No relayed packets summarised for this period yet",
+    "relay_activity": "Relay Activity",
+    "relay_summary": "{{packets}} packets relayed in {{days}} days. First hop for {{first}}, heard directly by an observer for {{last}}.",
+    "shared_hashes": "Traffic for {{hashes}} is not counted here because other nodes share that path hash.",
+    "hourly": "By hour of day, UTC (last {{days}} days)",
+    "neighbour": "Neighbour",
+    "heard_from": "Heard From",
+    "heard_by": "Heard By",
+    "status": {
+      "unique": "Exact",
+      "inferred": "Inferred",
+      "ambiguous": "Ambiguous",
+      "unknown": "Unknown"
+    },
+    "status_help": {
+      "unique": "Only one known node matches",
+      "inferred": "Several nodes match, but only one is within radio range",
+      "ambiguous": "Several nodes match and cannot be told apart",
+      "unknown": "No known node matches"
+    }
   }
 }

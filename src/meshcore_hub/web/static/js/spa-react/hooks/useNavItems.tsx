@@ -14,6 +14,7 @@ import {
   IconPackets,
   IconPage,
   IconPath,
+  IconRepeater,
 } from "@/components/icons";
 
 export interface NavItem {
@@ -61,6 +62,12 @@ export function useNavItems(sizeClass = "h-5 w-5"): NavItem[] {
       href: "/routes",
       label: t("entities.routes"),
       icon: <IconPath className={`${sizeClass} nav-icon-routes`} />,
+    });
+  if (features.topology !== false)
+    items.push({
+      href: "/repeaters",
+      label: t("entities.repeaters"),
+      icon: <IconRepeater className={`${sizeClass} nav-icon-repeaters`} />,
     });
   if (features.channels !== false)
     items.push({

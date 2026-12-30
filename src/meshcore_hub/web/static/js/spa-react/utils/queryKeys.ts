@@ -46,6 +46,13 @@ export const qk = {
     group: (hash: string) => ["packets", "group", hash] as const,
     detail: (id: string) => ["packets", "detail", id] as const,
   },
+  topology: {
+    all: ["topology"] as const,
+    repeaters: (days: number) => ["topology", "repeaters", days] as const,
+    node: (publicKey: string, days: number) =>
+      ["topology", "node", publicKey, days] as const,
+    links: (params: unknown) => ["topology", "links", params] as const,
+  },
   map: {
     all: ["map"] as const,
     data: (params: unknown) => ["map", "data", params] as const,
@@ -65,6 +72,7 @@ export const invalidate = {
   },
   nodeTags: (qc: QueryClient) => {
     qc.invalidateQueries({ queryKey: qk.nodes.all });
+    qc.invalidateQueries({ queryKey: qk.topology.all });
     qc.invalidateQueries({ queryKey: qk.messages.all });
     qc.invalidateQueries({ queryKey: qk.advertisements.all });
     qc.invalidateQueries({ queryKey: qk.dashboard.all });

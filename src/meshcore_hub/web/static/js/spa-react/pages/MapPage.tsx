@@ -29,10 +29,21 @@ import {
 } from "@/utils/mapMath";
 import { FilterToggle, OperatorSelect } from "@/components/FilterForm";
 import { ErrorAlert, Loading } from "@/components/Alerts";
+import { TopologyLayer } from "@/components/TopologyLayer";
 import { PageHeader } from "@/components/PageHeader";
+import {
+  SNR_BAND_COLORS,
+  type SnrBand,
+  type TopologyLinks,
+} from "@/utils/topology";
 import { IconMap } from "@/components/icons";
 
 const MAX_BOUNDS_RADIUS_KM = 20;
+const LINK_PERIODS = [1, 7, 30];
+const LINK_MIN_PACKETS = [1, 3, 10, 50];
+const DEFAULT_LINK_DAYS = 7;
+const DEFAULT_LINK_MIN_PACKETS = 3;
+const SNR_BANDS: SnrBand[] = ["strong", "fair", "weak", "unknown"];
 
 interface MapNodeOwner {
   name: string;
@@ -331,6 +342,12 @@ export function MapPage() {
   const [typeFilter, setTypeFilter] = useState("");
   const [operatorFilter, setOperatorFilter] = useState("");
   const [showLabels, setShowLabels] = useState(false);
+  const topologyEnabled = config.features?.topology !== false;
+  const [showLinks, setShowLinks] = useState(false);
+  const [linkDays, setLinkDays] = useState(DEFAULT_LINK_DAYS);
+  const [linkMinPackets, setLinkMinPackets] = useState(
+    DEFAULT_LINK_MIN_PACKETS,
+  );
 
   const mapQuery = useQuery({
     queryKey: qk.map.data({ adopted_by: operatorFilter || undefined }),
@@ -340,6 +357,14 @@ export function MapPage() {
       return apiGet<MapData>("/map/data", params, { signal });
     },
   });
+  const linkParams = { days: linkDays, min_packets: linkMinPackets };
+  const linksQuery = useQuery({
+    queryKey: qk.topology.links(linkParams),
+    queryFn: ({ signal }) =>
+      apiGet<TopologyLinks>("/api/v1/topology/links", linkParams, { signal }),
+    enabled: topologyEnabled && showLinks,
+  });
+  const links = showLinks ? linksQuery.data : undefined;
   const mapData = mapQuery.data ?? null;
   const loading = mapQuery.isLoading;
   const error = mapQuery.error
@@ -392,6 +417,9 @@ export function MapPage() {
     setTypeFilter("");
     setOperatorFilter("");
     setShowLabels(false);
+    setShowLinks(false);
+    setLinkDays(DEFAULT_LINK_DAYS);
+    setLinkMinPackets(DEFAULT_LINK_MIN_PACKETS);
   };
 
   const debug = mapData?.debug ?? null;
@@ -488,10 +516,68 @@ export function MapPage() {
               />
             </label>
           </div>
+          {topologyEnabled && (
+            <div className="fieldset">
+              <label className="fieldset-label cursor-pointer gap-2">
+                <span>{t("map.show_links")}</span>
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  data-testid="show-links"
+                  checked={showLinks}
+                  onChange={(e) => setShowLinks(e.currentTarget.checked)}
+                />
+              </label>
+            </div>
+          )}
+          {topologyEnabled && showLinks && (
+            <>
+              <div className="fieldset">
+                <label className="fieldset-label" htmlFor="link-days">
+                  {t("topology.period")}
+                </label>
+                <select
+                  id="link-days"
+                  className="select select-sm"
+                  value={linkDays}
+                  onChange={(e) => setLinkDays(Number(e.currentTarget.value))}
+                >
+                  {LINK_PERIODS.map((days) => (
+                    <option key={days} value={days}>
+                      {t("topology.days_short", { count: days })}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="fieldset">
+                <label className="fieldset-label" htmlFor="link-min-packets">
+                  {t("map.min_packets")}
+                </label>
+                <select
+                  id="link-min-packets"
+                  className="select select-sm"
+                  value={linkMinPackets}
+                  onChange={(e) =>
+                    setLinkMinPackets(Number(e.currentTarget.value))
+                  }
+                >
+                  {LINK_MIN_PACKETS.map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
           <button className="btn btn-ghost btn-sm" onClick={clearFilters}>
             {t("common.clear_filters")}
           </button>
         </div>
+      )}
+
+      {showLinks && linksQuery.error && (
+        <ErrorAlert message={linksQuery.error.message} />
       )}
 
       <div className="card surface">
@@ -519,6 +605,9 @@ export function MapPage() {
               >
                 {markers}
               </MarkerClusterGroup>
+              {links && (
+                <TopologyLayer links={links.items} nodes={filteredNodes} />
+              )}
               {mapData && (
                 <MapController
                   mapData={mapData}
@@ -559,6 +648,35 @@ export function MapPage() {
             />
             <span>{t("map.public")}</span>
           </div>
+        </div>
+      )}
+
+      {links && (
+        <div
+          className="mt-4 flex flex-wrap gap-4 items-center text-sm"
+          data-testid="links-legend"
+        >
+          <span className="opacity-70">{t("map.links_legend")}</span>
+          {SNR_BANDS.map((band) => (
+            <div key={band} className="flex items-center gap-1">
+              <div
+                style={{
+                  width: "18px",
+                  height: "4px",
+                  background: SNR_BAND_COLORS[band],
+                }}
+              />
+              <span>{t(`map.snr_${band}`)}</span>
+            </div>
+          ))}
+          <span className="opacity-70">{t("map.links_dashed")}</span>
+          {links.hidden_count > 0 && (
+            <span data-testid="links-hidden">
+              {t("map.links_hidden", {
+                count: formatNumber(links.hidden_count),
+              })}
+            </span>
+          )}
         </div>
       )}
 

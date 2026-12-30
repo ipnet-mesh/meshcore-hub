@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,7 @@ vi.mock("react-leaflet", () => ({
   TileLayer: () => null,
   Marker: () => <div data-testid="map-marker" />,
   Popup: () => null,
+  Polyline: () => <div data-testid="map-link" />,
   useMap: () => ({ fitBounds: () => {}, latLngToContainerPoint: () => ({ x: 0, y: 0 }) }),
 }));
 
@@ -21,6 +22,7 @@ vi.mock("react-leaflet-cluster", () => ({
 vi.mock("leaflet.markercluster", () => ({}));
 
 vi.mock("leaflet", () => ({
+  canvas: () => ({}),
   divIcon: () => ({}),
   latLngBounds: () => ({}),
   point: () => ({}),
@@ -83,5 +85,40 @@ describe("MapPage", () => {
     await waitFor(() => {
       expect(container.querySelector(".alert-error")).not.toBeNull();
     });
+  });
+
+  it("draws links only when enabled, and only between shown nodes", async () => {
+    const other = { ...MAP_DATA.nodes[0], public_key: "b".repeat(64) };
+    const link = {
+      source: "a".repeat(64),
+      target: "b".repeat(64),
+      status: "unique",
+      packet_count: 5,
+      forward_count: 5,
+      reverse_count: 0,
+      snr_avg: null,
+      last_seen: "2024-01-01T00:00:00Z",
+    };
+    const get = vi.spyOn(api, "apiGet").mockImplementation(async (path) =>
+      path.includes("/topology/links")
+        ? {
+            days: 7,
+            min_packets: 3,
+            items: [link, { ...link, target: "c".repeat(64) }],
+            hidden_count: 4,
+          }
+        : { ...MAP_DATA, nodes: [MAP_DATA.nodes[0], other] },
+    );
+    renderWithProviders(<MapPage />);
+    await screen.findByTestId("mock-map");
+    fireEvent.click(document.querySelector("#filter-toggle")!);
+    expect(get.mock.calls.some(([p]) => p.includes("topology"))).toBe(false);
+
+    fireEvent.click(screen.getByTestId("show-links"));
+    expect(await screen.findAllByTestId("map-link")).toHaveLength(1);
+    expect(screen.getByTestId("links-hidden")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("show-links"));
+    expect(screen.queryByTestId("map-link")).toBeNull();
   });
 });

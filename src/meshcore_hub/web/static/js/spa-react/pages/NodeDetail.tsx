@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CopyableValue } from "@/components/CopyableValue";
 import { IconEdit, IconNodes, IconPlus, IconTrash } from "@/components/icons";
 import { MeshQrCode } from "@/components/MeshQrCode";
+import { RelayActivity } from "@/components/RelayActivity";
 import { Modal } from "@/components/Modal";
 import { NotFoundState } from "@/components/NotFoundState";
 import { hasRole, useAppConfig } from "@/context/AppConfigContext";
@@ -685,6 +686,10 @@ export function NodeDetailPage() {
         </div>
       ) : (
         <div className="mb-6">{publicKeyCard}</div>
+      )}
+
+      {config.features?.topology !== false && (
+        <RelayActivity publicKey={node.public_key} />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
