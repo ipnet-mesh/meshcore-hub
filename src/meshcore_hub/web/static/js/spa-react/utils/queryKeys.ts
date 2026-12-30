@@ -48,7 +48,8 @@ export const qk = {
   },
   topology: {
     all: ["topology"] as const,
-    repeaters: (days: number) => ["topology", "repeaters", days] as const,
+    repeaters: (params: unknown) =>
+      ["topology", "repeaters", params] as const,
     node: (publicKey: string, days: number) =>
       ["topology", "node", publicKey, days] as const,
     links: (params: unknown) => ["topology", "links", params] as const,

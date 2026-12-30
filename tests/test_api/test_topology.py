@@ -78,14 +78,23 @@ def topology(api_db_session):
 
 def test_repeaters_ranked_and_merged(client_no_auth, topology):
     body = client_no_auth.get("/api/v1/topology/repeaters").json()
-    assert (body["total_packets"], body["total"]) == (20, 3)
-    first, second, third = body["items"]
+    assert (body["total_packets"], body["total"]) == (20, 2)
+    first, second = body["items"]
     assert first["node"]["name"] == "Alpha"
     assert first["hashes"] == ["AA", "AA00"]
     assert (first["packet_count"], first["share"]) == (15, 0.75)
     assert (second["status"], second["node"]) == ("ambiguous", None)
     assert {n["name"] for n in second["candidates"]} == {"C near", "C far"}
-    assert third["status"] == "unknown"
+
+
+def test_unknown_repeaters_listed_only_on_request(client_no_auth, topology):
+    url = "/api/v1/topology/repeaters"
+    body = client_no_auth.get(url).json()
+    assert body["unknown_count"] == 1
+    assert "unknown" not in {i["status"] for i in body["items"]}
+    body = client_no_auth.get(url, params={"include_unknown": True}).json()
+    assert (body["unknown_count"], body["total"]) == (1, 3)
+    assert body["items"][-1]["hashes"] == ["DD"]
 
 
 def test_repeaters_respects_days(client_no_auth, api_db_session, topology):

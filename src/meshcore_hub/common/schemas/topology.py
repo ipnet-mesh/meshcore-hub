@@ -39,6 +39,9 @@ class RepeaterList(BaseModel):
     days: int
     total_packets: int = Field(description="Distinct relayed packets in the period")
     total: int = Field(description="Number of ranked entries before limiting")
+    unknown_count: int = Field(
+        description="Hashes matching no known node, whether or not they are listed"
+    )
     items: list[RepeaterStats]
 
 

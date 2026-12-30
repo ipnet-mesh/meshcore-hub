@@ -73,10 +73,21 @@ export function Repeaters() {
   const requested = Number(searchParams.get("days"));
   const days = PERIODS.includes(requested) ? requested : 7;
 
+  const showUnknown = searchParams.get("unknown") === "1";
+
+  const setParam = (key: string, value: string | null) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value === null) next.delete(key);
+      else next.set(key, value);
+      return next;
+    });
+
+  const params = { days, include_unknown: showUnknown };
   const { data, error } = useQuery({
-    queryKey: qk.topology.repeaters(days),
+    queryKey: qk.topology.repeaters(params),
     queryFn: ({ signal }) =>
-      apiGet<RepeaterList>("/api/v1/topology/repeaters", { days }, { signal }),
+      apiGet<RepeaterList>("/api/v1/topology/repeaters", params, { signal }),
   });
 
   return (
@@ -89,7 +100,7 @@ export function Repeaters() {
               className={`btn btn-sm join-item ${period === days ? "btn-active" : ""}`}
               aria-pressed={period === days}
               data-testid={`period-${period}`}
-              onClick={() => setSearchParams({ days: String(period) })}
+              onClick={() => setParam("days", String(period))}
             >
               {t("topology.days_short", { count: period })}
             </button>
@@ -105,11 +116,30 @@ export function Repeaters() {
         <Loading />
       ) : (
         <>
-          <p className="text-sm mb-2">
-            {t("topology.relayed_total", {
-              count: formatNumber(data.total_packets),
-            })}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm mb-2">
+            <span>
+              {t("topology.relayed_total", {
+                count: formatNumber(data.total_packets),
+              })}
+            </span>
+            <label
+              className="flex items-center gap-2 cursor-pointer"
+              title={t("topology.status_help.unknown")}
+            >
+              <input
+                type="checkbox"
+                className="checkbox checkbox-sm"
+                data-testid="show-unknown"
+                checked={showUnknown}
+                onChange={(e) =>
+                  setParam("unknown", e.currentTarget.checked ? "1" : null)
+                }
+              />
+              {t("topology.show_unknown", {
+                count: formatNumber(data.unknown_count),
+              })}
+            </label>
+          </div>
           <div className="overflow-x-auto surface">
             <table className="table">
               <thead>

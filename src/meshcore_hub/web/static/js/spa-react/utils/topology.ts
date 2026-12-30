@@ -23,6 +23,7 @@ export interface RepeaterList {
   days: number;
   total_packets: number;
   total: number;
+  unknown_count: number;
   items: RepeaterStats[];
 }
 

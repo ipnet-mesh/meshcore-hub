@@ -31,11 +31,13 @@ def test_hash_statuses_across_widths():
     assert resolver.status("CC") is PathStatus.UNKNOWN
 
 
-def test_relays_preferred_over_other_types():
+def test_relays_preferred_and_clients_never_match():
     repeater = _node("AA11")
-    chat = _node("AA22", adv_type="chat")
-    assert _resolver(repeater, chat).candidates("AA") == [repeater]
-    assert _resolver(chat).candidates("AA") == [chat]
+    untyped = _node("AA22", adv_type=None)
+    chat = _node("AA33", adv_type="chat")
+    assert _resolver(repeater, untyped, chat).candidates("AA") == [repeater]
+    assert _resolver(untyped, chat).candidates("AA") == [untyped]
+    assert _resolver(chat).status("AA") is PathStatus.UNKNOWN
 
 
 def test_unique_link_needs_no_location():

@@ -20,6 +20,7 @@ const LIST = {
   days: 7,
   total_packets: 24,
   total: 2,
+  unknown_count: 9,
   items: [
     { ...stats, node: node("a", "Alpha"), hashes: ["AA"], status: "unique", candidates: [] },
     {
@@ -52,7 +53,22 @@ describe("Repeaters", () => {
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",
-        { days: 30 },
+        { days: 30, include_unknown: false },
+        expect.anything(),
+      );
+    });
+  });
+
+  it("hides unknown repeaters until asked, keeping the period", async () => {
+    const get = vi.spyOn(api, "apiGet").mockResolvedValue(LIST);
+    renderWithProviders(<Repeaters />, { route: "/repeaters?days=30" });
+    const toggle = await screen.findByTestId("show-unknown");
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(get).toHaveBeenLastCalledWith(
+        "/api/v1/topology/repeaters",
+        { days: 30, include_unknown: true },
         expect.anything(),
       );
     });

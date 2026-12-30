@@ -17,14 +17,14 @@ A packet counts once per repeater or link per day, however many observers hear i
 
 ## Match confidence
 
-A path identifies each repeater by the first 1-3 bytes of its public key, so one hash can match several nodes. Repeaters and rooms are preferred over other node types.
+A path identifies each repeater by the first 1-3 bytes of its public key, so one hash can match several nodes. Repeaters and rooms are preferred, then nodes of unknown type. Chat and companion nodes are never matched, because they do not relay.
 
 | Status | Meaning |
 | --- | --- |
 | Exact | Only one known node matches |
 | Inferred | Several match, but only one pair is within `PATH_LINK_MAX_KM` |
 | Ambiguous | Several match and cannot be told apart, or the only match is implausibly far away |
-| Unknown | No known node matches |
+| Unknown | No known node matches. Hidden on the Repeaters page unless "Show unknown" is on |
 
 "Exact" means exact among **known** nodes: a repeater the hub has never heard of could share the hash.
 
@@ -45,7 +45,7 @@ Packets only carry the signal strength of the last hop into an observer. Links b
 
 | Endpoint | Parameters |
 | --- | --- |
-| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit` |
+| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit`, `include_unknown` (default false) |
 | `GET /api/v1/topology/nodes/{public_key}` | `days` |
 | `GET /api/v1/topology/links` | `days`, `min_packets` (default 3) |
 | `GET /api/v1/packet-groups` | `path_node`: 2, 4 or 6 hex characters |

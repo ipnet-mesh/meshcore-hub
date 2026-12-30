@@ -198,6 +198,9 @@ def list_repeaters(
     request: Request,
     days: int = Query(7, ge=1, le=_MAX_DAYS),
     limit: int = Query(100, ge=1, le=500),
+    include_unknown: bool = Query(
+        False, description="Also list hashes that match no known node"
+    ),
 ) -> RepeaterList:
     """Rank repeaters by the distinct flood packets they relayed.
 
@@ -249,7 +252,15 @@ def list_repeaters(
             entry.packet_count += row.packets
             entry.last_seen = max(entry.last_seen, row.last_seen)
 
-    ranked = sorted(entries.values(), key=lambda e: (-e.packet_count, e.hashes[0]))
+    unknown_count = sum(e.status is PathStatus.UNKNOWN for e in entries.values())
+    ranked = sorted(
+        (
+            e
+            for e in entries.values()
+            if include_unknown or e.status is not PathStatus.UNKNOWN
+        ),
+        key=lambda e: (-e.packet_count, e.hashes[0]),
+    )
     for entry in ranked:
         entry.hashes.sort(key=len)
         entry.share = entry.packet_count / total_packets if total_packets else 0.0
@@ -258,6 +269,7 @@ def list_repeaters(
         days=days,
         total_packets=total_packets,
         total=len(ranked),
+        unknown_count=unknown_count,
         items=ranked[:limit],
     )
 

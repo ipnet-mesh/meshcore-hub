@@ -14,6 +14,9 @@ from typing import Optional
 from meshcore_hub.common.geo import distance_km
 
 RELAY_TYPES = frozenset({"repeater", "room"})
+# Clients do not relay, so a hash matching only these belongs to some repeater
+# the hub has not identified.
+CLIENT_TYPES = frozenset({"chat", "companion"})
 _HASH_CHARS = (2, 4, 6)
 
 
@@ -55,10 +58,15 @@ class PathResolver:
         return self._by_key.get(public_key.upper())
 
     def candidates(self, node_hash: str) -> list[PathNode]:
-        """Nodes that could own *node_hash*; relays win over other types."""
+        """Nodes that could own *node_hash*.
+
+        Known relays win over nodes of unknown type; clients never match.
+        """
         matches = self._by_prefix.get(node_hash.upper(), [])
         relays = [n for n in matches if (n.adv_type or "").lower() in RELAY_TYPES]
-        return relays or list(matches)
+        return relays or [
+            n for n in matches if (n.adv_type or "").lower() not in CLIENT_TYPES
+        ]
 
     def status(self, node_hash: str) -> PathStatus:
         """Confidence of resolving *node_hash* on its own."""

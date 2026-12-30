@@ -443,6 +443,7 @@
     "period": "Period",
     "days_short": "{{count}}d",
     "repeaters_intro": "Repeaters ranked by the flood packets they passed on, as seen by observers. Path hashes are short, so some match more than one node.",
+    "show_unknown": "Show unknown ({{count}})",
     "relayed_total": "{{count}} relayed packets observed",
     "match": "Match",
     "share": "Share",

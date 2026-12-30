@@ -443,6 +443,7 @@
     "period": "Periode",
     "days_short": "{{count}}d",
     "repeaters_intro": "Repeaters gerangschikt op het aantal doorgegeven flood-pakketten, zoals gezien door waarnemers. Pad-hashes zijn kort, dus sommige passen bij meerdere knooppunten.",
+    "show_unknown": "Toon onbekende ({{count}})",
     "relayed_total": "{{count}} doorgegeven pakketten waargenomen",
     "match": "Overeenkomst",
     "share": "Aandeel",
