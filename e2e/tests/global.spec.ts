@@ -6,6 +6,7 @@ const NAV_TARGETS = [
   "/nodes",
   "/advertisements",
   "/routes",
+  "/repeaters",
   "/channels",
   "/messages",
   "/packets",
