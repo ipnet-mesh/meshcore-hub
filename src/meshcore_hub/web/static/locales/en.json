@@ -442,9 +442,11 @@
   "topology": {
     "period": "Period",
     "days_short": "{{count}}d",
-    "repeaters_intro": "Repeaters ranked by the flood packets they passed on, as seen by observers. Path hashes are short, so some match more than one node.",
+    "repeaters_intro": "Repeaters ranked by the flood packets they passed on, as seen by observers. Path hashes are short and often shared, so many matches are inferred from the rest of the path and some may be wrong.",
+    "show_ambiguous": "Show ambiguous ({{count}})",
     "show_unknown": "Show unknown ({{count}})",
     "relayed_total": "{{count}} relayed packets observed",
+    "unmatched_total": "{{count}} had a hop that could not be matched to one repeater, so counts below are minimums.",
     "match": "Match",
     "share": "Share",
     "share_help": "Share of all relayed packets that crossed this repeater. Packets can cross several, so shares add up to more than 100%.",
@@ -452,9 +454,10 @@
     "candidates": "{{count}} possible nodes",
     "no_data": "No relayed packets summarised for this period yet",
     "relay_activity": "Relay Activity",
-    "relay_summary": "{{packets}} packets relayed in {{days}} days. First hop for {{first}}, heard directly by an observer for {{last}}.",
-    "shared_hashes": "Traffic for {{hashes}} is not counted here because other nodes share that path hash.",
-    "hourly": "By hour of day, UTC (last {{days}} days)",
+    "relay_summary": "{{packets}} packets relayed in {{days}} days, {{inferred}} of them inferred from the path.",
+    "hop_shares": "Of the exact matches, it was the first hop for {{first}} and heard directly by an observer for {{last}}.",
+    "shared_hashes": "Other nodes share the path hash {{hashes}}, so that traffic is counted here only when the path clearly points to this node.",
+    "hourly": "Exact matches by hour of day, UTC (last {{days}} days)",
     "neighbour": "Neighbour",
     "heard_from": "Heard From",
     "heard_by": "Heard By",
@@ -466,7 +469,7 @@
     },
     "status_help": {
       "unique": "Only one known node matches",
-      "inferred": "Several nodes match, but only one is within radio range",
+      "inferred": "Several nodes match, but distances to the other hops point to this one",
       "ambiguous": "Several nodes match and cannot be told apart",
       "unknown": "No known node matches"
     }

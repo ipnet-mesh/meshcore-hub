@@ -442,9 +442,11 @@
   "topology": {
     "period": "Periode",
     "days_short": "{{count}}d",
-    "repeaters_intro": "Repeaters gerangschikt op het aantal doorgegeven flood-pakketten, zoals gezien door waarnemers. Pad-hashes zijn kort, dus sommige passen bij meerdere knooppunten.",
+    "repeaters_intro": "Repeaters gerangschikt op het aantal doorgegeven flood-pakketten, zoals gezien door waarnemers. Pad-hashes zijn kort en vaak gedeeld, dus veel overeenkomsten zijn afgeleid uit de rest van het pad en kunnen soms onjuist zijn.",
+    "show_ambiguous": "Toon niet eenduidige ({{count}})",
     "show_unknown": "Toon onbekende ({{count}})",
     "relayed_total": "{{count}} doorgegeven pakketten waargenomen",
+    "unmatched_total": "{{count}} hadden een hop die niet aan één repeater te koppelen was, dus de aantallen hieronder zijn minimumwaarden.",
     "match": "Overeenkomst",
     "share": "Aandeel",
     "share_help": "Aandeel van alle doorgegeven pakketten dat via deze repeater ging. Pakketten kunnen via meerdere repeaters gaan, dus samen is dit meer dan 100%.",
@@ -452,9 +454,10 @@
     "candidates": "{{count}} mogelijke knooppunten",
     "no_data": "Nog geen doorgegeven pakketten samengevat voor deze periode",
     "relay_activity": "Doorgifte-activiteit",
-    "relay_summary": "{{packets}} pakketten doorgegeven in {{days}} dagen. Eerste hop voor {{first}}, direct gehoord door een waarnemer voor {{last}}.",
-    "shared_hashes": "Verkeer voor {{hashes}} telt hier niet mee omdat andere knooppunten dezelfde pad-hash delen.",
-    "hourly": "Per uur van de dag, UTC (laatste {{days}} dagen)",
+    "relay_summary": "{{packets}} pakketten doorgegeven in {{days}} dagen, waarvan {{inferred}} afgeleid uit het pad.",
+    "hop_shares": "Van de exacte overeenkomsten was dit de eerste hop voor {{first}} en direct gehoord door een waarnemer voor {{last}}.",
+    "shared_hashes": "Andere knooppunten delen de pad-hash {{hashes}}, dus dat verkeer telt hier alleen mee als het pad duidelijk naar dit knooppunt wijst.",
+    "hourly": "Exacte overeenkomsten per uur van de dag, UTC (laatste {{days}} dagen)",
     "neighbour": "Buur",
     "heard_from": "Gehoord van",
     "heard_by": "Gehoord door",
@@ -466,7 +469,7 @@
     },
     "status_help": {
       "unique": "Slechts één bekend knooppunt komt overeen",
-      "inferred": "Meerdere knooppunten komen overeen, maar slechts één ligt binnen radiobereik",
+      "inferred": "Meerdere knooppunten komen overeen, maar de afstanden tot de andere hops wijzen naar dit knooppunt",
       "ambiguous": "Meerdere knooppunten komen overeen en zijn niet te onderscheiden",
       "unknown": "Geen bekend knooppunt komt overeen"
     }

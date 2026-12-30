@@ -12,6 +12,7 @@ const node = (letter: string, name: string) => ({
 });
 const stats = {
   packet_count: 12,
+  inferred_count: 0,
   share: 0.5,
   daily_average: 2,
   last_seen: "2026-01-01T00:00:00Z",
@@ -19,7 +20,9 @@ const stats = {
 const LIST = {
   days: 7,
   total_packets: 24,
+  unmatched_packets: 7,
   total: 2,
+  ambiguous_count: 4,
   unknown_count: 9,
   items: [
     { ...stats, node: node("a", "Alpha"), hashes: ["AA"], status: "unique", candidates: [] },
@@ -59,7 +62,7 @@ describe("Repeaters", () => {
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",
-        { days: 30, include_unknown: false, limit: 20, offset: 0 },
+        { days: 30, include_ambiguous: false, include_unknown: false, limit: 20, offset: 0 },
         expect.anything(),
       );
     });
@@ -68,7 +71,48 @@ describe("Repeaters", () => {
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",
-        { days: 30, include_unknown: true, limit: 20, offset: 0 },
+        { days: 30, include_ambiguous: false, include_unknown: true, limit: 20, offset: 0 },
+        expect.anything(),
+      );
+    });
+  });
+
+  it("shows how much was inferred and links only exact hashes", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue({
+      ...LIST,
+      items: [
+        LIST.items[0],
+        {
+          ...stats,
+          node: node("b", "Bravo"),
+          hashes: [],
+          status: "inferred",
+          inferred_count: 9,
+          candidates: [],
+        },
+      ],
+    });
+    renderWithProviders(<Repeaters />);
+    await screen.findByText("Bravo");
+    const [alpha, bravo] = screen.getAllByTestId("list-row");
+    expect(alpha.querySelector('a[href="/packets?path_node=AA"]')).not.toBeNull();
+    expect(bravo.querySelector('a[href^="/packets"]')).toBeNull();
+    expect(bravo).toHaveTextContent("BBBBBB");
+    expect(bravo).toHaveTextContent("topology.status.inferred 75%");
+    expect(screen.getByText(/topology.unmatched_total/)).toBeInTheDocument();
+  });
+
+  it("can list ambiguous hashes", async () => {
+    const get = vi.spyOn(api, "apiGet").mockResolvedValue(LIST);
+    renderWithProviders(<Repeaters />, {
+      route: "/repeaters?include_unknown=true",
+    });
+    await screen.findByText("Alpha");
+    fireEvent.click(screen.getByTestId("show-ambiguous"));
+    await waitFor(() => {
+      expect(get).toHaveBeenLastCalledWith(
+        "/api/v1/topology/repeaters",
+        { days: 7, include_ambiguous: true, include_unknown: true, limit: 20, offset: 0 },
         expect.anything(),
       );
     });
@@ -82,7 +126,7 @@ describe("Repeaters", () => {
     await screen.findByText("Alpha");
     expect(get).toHaveBeenCalledWith(
       "/api/v1/topology/repeaters",
-      { days: 30, include_unknown: false, limit: 20, offset: 20 },
+      { days: 30, include_ambiguous: false, include_unknown: false, limit: 20, offset: 20 },
       expect.anything(),
     );
     expect(screen.getAllByTestId("list-row")[0]).toHaveTextContent(/^21/);

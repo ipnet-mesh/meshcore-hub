@@ -9,7 +9,13 @@ const BADGE_CLASS: Record<PathStatus, string> = {
   unknown: "badge-ghost",
 };
 
-export function PathStatusBadge({ status }: { status: PathStatus }) {
+export function PathStatusBadge({
+  status,
+  detail,
+}: {
+  status: PathStatus;
+  detail?: string;
+}) {
   const { t } = useTranslation();
   return (
     <span
@@ -17,6 +23,7 @@ export function PathStatusBadge({ status }: { status: PathStatus }) {
       title={t(`topology.status_help.${status}`)}
     >
       {t(`topology.status.${status}`)}
+      {detail && ` ${detail}`}
     </span>
   );
 }

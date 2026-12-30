@@ -12,6 +12,7 @@ from meshcore_hub.common.models import (
     PacketPathHop,
     PathHopDaily,
     PathLinkDaily,
+    PathNodeDaily,
     RawPacket,
 )
 from meshcore_hub.common.models.path_stats import TOTAL_HASH
@@ -20,7 +21,7 @@ NOW = datetime.now(timezone.utc)
 A, B, C1, C2, OBS = (p.ljust(64, "0") for p in ("aa", "bb", "cc11", "cc22", "ee"))
 
 
-def _hop(node_hash, packets, day=NOW, first=0, last=0):
+def _hop(node_hash, packets, day=NOW, first=0, last=0, unmatched=0):
     return PathHopDaily(
         date=day.date(),
         node_hash=node_hash,
@@ -28,6 +29,17 @@ def _hop(node_hash, packets, day=NOW, first=0, last=0):
         reception_count=packets,
         first_hop_count=first,
         last_hop_count=last,
+        unmatched_count=unmatched,
+        last_seen=day,
+    )
+
+
+def _credit(node, packets, inferred=0, day=NOW):
+    return PathNodeDaily(
+        date=day.date(),
+        node_id=node.id,
+        packet_count=packets,
+        inferred_count=inferred,
         last_seen=day,
     )
 
@@ -51,11 +63,13 @@ def topology(api_db_session):
     api_db_session.flush()
     api_db_session.add_all(
         [
-            _hop(TOTAL_HASH, 20),
+            _hop(TOTAL_HASH, 20, unmatched=3),
             _hop("AA", 10, first=10),
             _hop("AA00", 5, last=5),
-            _hop("CC", 8),
+            _hop("CC", 8, unmatched=3),
             _hop("DD", 1),
+            _credit(nodes[A], 15),
+            _credit(nodes[C1], 5, inferred=5),
             _link("AA", "BB", 6),
             _link("BB", "AA", 4),
             _link("AA", "CC", 5),
@@ -76,25 +90,34 @@ def topology(api_db_session):
     return nodes
 
 
-def test_repeaters_ranked_and_merged(client_no_auth, topology):
+def test_repeaters_ranked_by_credited_packets(client_no_auth, topology):
     body = client_no_auth.get("/api/v1/topology/repeaters").json()
-    assert (body["total_packets"], body["total"]) == (20, 2)
+    assert (body["total_packets"], body["unmatched_packets"]) == (20, 3)
+    assert (body["ambiguous_count"], body["unknown_count"]) == (1, 1)
     first, second = body["items"]
     assert first["node"]["name"] == "Alpha"
-    assert first["hashes"] == ["AA", "AA00"]
+    assert (first["status"], first["hashes"]) == ("unique", ["AA", "AA00"])
     assert (first["packet_count"], first["share"]) == (15, 0.75)
-    assert (second["status"], second["node"]) == ("ambiguous", None)
-    assert {n["name"] for n in second["candidates"]} == {"C near", "C far"}
+    assert (second["node"]["name"], second["status"]) == ("C near", "inferred")
+    # CC is shared, so it must not be offered as a filter for this node.
+    assert (second["inferred_count"], second["hashes"]) == (5, [])
 
 
-def test_unknown_repeaters_listed_only_on_request(client_no_auth, topology):
+def test_unmatched_hashes_listed_only_on_request(client_no_auth, topology):
     url = "/api/v1/topology/repeaters"
-    body = client_no_auth.get(url).json()
-    assert body["unknown_count"] == 1
-    assert "unknown" not in {i["status"] for i in body["items"]}
+    body = client_no_auth.get(url, params={"include_ambiguous": True}).json()
+    assert body["total"] == 3
+    row = body["items"][-1]
+    assert (row["status"], row["node"], row["hashes"]) == ("ambiguous", None, ["CC"])
+    assert row["packet_count"] == 3  # Only what was not credited to a node.
+    assert {n["name"] for n in row["candidates"]} == {"C near", "C far"}
+
     body = client_no_auth.get(url, params={"include_unknown": True}).json()
-    assert (body["unknown_count"], body["total"]) == (1, 3)
-    assert body["items"][-1]["hashes"] == ["DD"]
+    assert body["total"] == 3
+    assert (body["items"][-1]["status"], body["items"][-1]["hashes"]) == (
+        "unknown",
+        ["DD"],
+    )
 
 
 def test_repeaters_paginated(client_no_auth, topology):
@@ -104,16 +127,32 @@ def test_repeaters_paginated(client_no_auth, topology):
         for offset in (0, 1, 2)
     ]
     assert [p["total"] for p in pages] == [2, 2, 2]
-    assert [[i["hashes"][0] for i in p["items"]] for p in pages] == [["AA"], ["CC"], []]
+    names = [[i["node"]["name"] for i in p["items"]] for p in pages]
+    assert names == [["Alpha"], ["C near"], []]
 
 
 def test_repeaters_respects_days(client_no_auth, api_db_session, topology):
-    api_db_session.add(_hop("AA", 100, day=NOW - timedelta(days=10)))
+    old = NOW - timedelta(days=10)
+    api_db_session.add_all(
+        [_hop(TOTAL_HASH, 100, day=old), _credit(topology[A], 100, day=old)]
+    )
     api_db_session.commit()
     url = "/api/v1/topology/repeaters"
     assert client_no_auth.get(url).json()["items"][0]["packet_count"] == 15
-    longer = client_no_auth.get(url, params={"days": 30}).json()
-    assert longer["items"][0]["packet_count"] == 115
+    longer = client_no_auth.get(url, params={"days": 30}).json()["items"][0]
+    assert (longer["packet_count"], longer["daily_average"]) == (115, 57.5)
+
+
+def test_days_without_node_credits_do_not_dilute(
+    client_no_auth, api_db_session, topology
+):
+    api_db_session.add(
+        _hop(TOTAL_HASH, 500, day=NOW - timedelta(days=3), unmatched=None)
+    )
+    api_db_session.commit()
+    body = client_no_auth.get("/api/v1/topology/repeaters").json()
+    assert body["total_packets"] == 20
+    assert body["items"][0]["daily_average"] == 15
 
 
 def test_empty_database(client_no_auth):
@@ -135,9 +174,11 @@ def test_node_stats(client_no_auth, topology):
     assert neighbours["C near"]["status"] == "inferred"
 
 
-def test_node_stats_exclude_shared_hashes(client_no_auth, topology):
+def test_node_stats_match_ranking_for_shared_hashes(client_no_auth, topology):
     body = client_no_auth.get(f"/api/v1/topology/nodes/{C1}").json()
-    assert (body["packet_count"], body["shared_hashes"]) == (0, ["CC"])
+    assert (body["packet_count"], body["inferred_count"]) == (5, 5)
+    assert (body["hashes"], body["shared_hashes"]) == ([], ["CC"])
+    assert (body["first_hop_share"], body["daily"][-1]["count"]) == (0, 5)
 
 
 def test_node_stats_cached_per_node(client_no_auth, topology):

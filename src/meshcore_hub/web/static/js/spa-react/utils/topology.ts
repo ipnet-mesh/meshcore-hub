@@ -14,6 +14,7 @@ export interface RepeaterStats {
   status: PathStatus;
   candidates: TopologyNode[];
   packet_count: number;
+  inferred_count: number;
   share: number;
   daily_average: number;
   last_seen: string;
@@ -22,7 +23,9 @@ export interface RepeaterStats {
 export interface RepeaterList {
   days: number;
   total_packets: number;
+  unmatched_packets: number;
   total: number;
+  ambiguous_count: number;
   unknown_count: number;
   items: RepeaterStats[];
 }
@@ -42,6 +45,7 @@ export interface NodeRelayStats {
   hashes: string[];
   shared_hashes: string[];
   packet_count: number;
+  inferred_count: number;
   first_hop_share: number;
   last_hop_share: number;
   last_seen: string | null;

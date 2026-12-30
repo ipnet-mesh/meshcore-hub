@@ -17,6 +17,7 @@ const EMPTY = {
   hashes: [],
   shared_hashes: [],
   packet_count: 0,
+  inferred_count: 0,
   first_hop_share: 0,
   last_hop_share: 0,
   last_seen: null,
@@ -57,6 +58,19 @@ describe("RelayActivity", () => {
     expect(
       screen.getByRole("link", { name: "common.view_entity" }),
     ).toHaveAttribute("href", "/packets?path_node=AA");
+  });
+
+  it("hides exact-only figures when every packet was inferred", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue({
+      ...EMPTY,
+      shared_hashes: ["AA"],
+      packet_count: 5,
+      inferred_count: 5,
+    });
+    renderWithProviders(<RelayActivity publicKey={KEY} />);
+    expect(await screen.findByTestId("daily")).toBeInTheDocument();
+    expect(screen.queryByTestId("hourly")).toBeNull();
+    expect(screen.queryByText(/topology.hop_shares/)).toBeNull();
   });
 
   it("explains shared hashes instead of showing counts", async () => {

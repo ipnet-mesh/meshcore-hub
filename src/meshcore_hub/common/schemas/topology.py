@@ -20,14 +20,19 @@ class RepeaterStats(BaseModel):
     """Relay activity for one resolved node, or one unresolved hash."""
 
     node: Optional[TopologyNode] = Field(
-        None, description="The relaying node; null unless status is 'unique'"
+        None, description="The relaying node; null for an unmatched hash"
     )
-    hashes: list[str] = Field(description="Path hashes these counts came from")
+    hashes: list[str] = Field(
+        description="The unmatched hash, or observed hashes only this node can own"
+    )
     status: PathStatus
     candidates: list[TopologyNode] = Field(
         default_factory=list, description="Possible nodes when ambiguous"
     )
     packet_count: int
+    inferred_count: int = Field(
+        0, description="Part of packet_count matched by path rather than exact hash"
+    )
     share: float = Field(description="Fraction (0-1) of all relayed packets")
     daily_average: float
     last_seen: datetime
@@ -38,7 +43,13 @@ class RepeaterList(BaseModel):
 
     days: int
     total_packets: int = Field(description="Distinct relayed packets in the period")
+    unmatched_packets: int = Field(
+        description="Relayed packets with a hop that several nodes could own"
+    )
     total: int = Field(description="Number of ranked entries before limiting")
+    ambiguous_count: int = Field(
+        description="Hashes with unmatched packets, whether or not they are listed"
+    )
     unknown_count: int = Field(
         description="Hashes matching no known node, whether or not they are listed"
     )
@@ -70,14 +81,23 @@ class NodeRelayStats(BaseModel):
     days: int
     hashes: list[str] = Field(description="Hashes that identify only this node")
     shared_hashes: list[str] = Field(
-        description="Observed hashes this node shares; excluded from the counts"
+        description="Observed hashes this node shares; counted only when inferred"
     )
     packet_count: int
-    first_hop_share: float = Field(description="Fraction relayed as the first hop")
-    last_hop_share: float = Field(description="Fraction heard directly by an observer")
+    inferred_count: int = Field(
+        description="Part of packet_count matched by path rather than exact hash"
+    )
+    first_hop_share: float = Field(
+        description="Fraction of exact matches relayed as the first hop"
+    )
+    last_hop_share: float = Field(
+        description="Fraction of exact matches heard directly by an observer"
+    )
     last_seen: Optional[datetime] = None
     daily: list[RelayDailyPoint]
-    hourly: list[int] = Field(description="Packets per UTC hour of day (24 values)")
+    hourly: list[int] = Field(
+        description="Exactly matched packets per UTC hour of day (24 values)"
+    )
     hourly_days: int = Field(
         description="Days covered by hourly, limited by raw packet retention"
     )

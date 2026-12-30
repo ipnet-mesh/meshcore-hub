@@ -17,18 +17,32 @@ A packet counts once per repeater or link per day, however many observers hear i
 
 ## Match confidence
 
-A path identifies each repeater by the first 1-3 bytes of its public key, so one hash can match several nodes. Repeaters and rooms are preferred, then nodes of unknown type. Chat and companion nodes are never matched, because they do not relay.
+A path identifies each repeater by the first 1-3 bytes of its public key, so one hash can match several nodes. On a large mesh every 1-byte hash is shared. Repeaters and rooms are preferred, then nodes of unknown type. Chat and companion nodes are never matched, because they do not relay.
 
 | Status | Meaning |
 | --- | --- |
 | Exact | Only one known node matches |
-| Inferred | Several match, but only one pair is within `PATH_LINK_MAX_KM` |
+| Inferred | Several match, but the rest of the path clearly points to one (see below). On map links and neighbours: only one pair is within `PATH_LINK_MAX_KM` |
 | Ambiguous | Several match and cannot be told apart, or the only match is implausibly far away |
-| Unknown | No known node matches. Hidden on the Repeaters page unless "Show unknown" is on in the filters |
+| Unknown | No known node matches |
+
+The Repeaters page lists only exact and inferred matches. Turn on "Show ambiguous" or "Show unknown" in its filters to list the other hashes.
 
 "Exact" means exact among **known** nodes: a repeater the hub has never heard of could share the hash.
 
-A node without a location can never be ruled out by distance, so setting `lat`/`lon` tags on repeaters improves results. Using 2- or 3-byte path hashes on the mesh helps most.
+Links to a node without a location can never be ruled out by distance, and such a node is never inferred from a path, so setting `lat`/`lon` tags on repeaters improves results. Using 2- or 3-byte path hashes on the mesh helps most.
+
+### How repeaters are inferred
+
+Radio links are usually short, so the collector works back from the observer, whose location is known, and finds the chain of repeaters with the shortest hops. A repeater is credited only when it clearly beats every alternative and its hops are within `PATH_LINK_MAX_KM`. Candidates need a location and must have been heard in the 7 days before the packet's day.
+
+In a test on real multi-byte paths cut down to one byte (three 6-hour periods on a mesh of about 2,660 repeaters), 92-93% of inferred matches were correct and about a third of hops could be matched. Expect these limits:
+
+- Counts are minimums. The page states how many packets had a hop that could not be matched.
+- Errors are not spread evenly. In the test, about one repeater in eight was wrong more often than right.
+- Unusually long links can be credited to a nearer repeater.
+- Traffic from a repeater that has no location, or that the hub has never heard, may be credited to another.
+- Matches are made while raw packets exist. Nodes discovered later do not change finished days.
 
 ## Signal strength
 
@@ -45,7 +59,7 @@ Packets only carry the signal strength of the last hop into an observer. Links b
 
 | Endpoint | Parameters |
 | --- | --- |
-| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit`, `offset`, `include_unknown` (default false) |
+| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit`, `offset`, `include_ambiguous` and `include_unknown` (default false) |
 | `GET /api/v1/topology/nodes/{public_key}` | `days` |
 | `GET /api/v1/topology/links` | `days`, `min_packets` (default 3) |
 | `GET /api/v1/packet-groups` | `path_node`: 2, 4 or 6 hex characters |
