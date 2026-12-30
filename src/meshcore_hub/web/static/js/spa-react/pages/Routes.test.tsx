@@ -120,6 +120,38 @@ describe("Routes", () => {
     });
   });
 
+  it("places the history strip above the variable-height card content", async () => {
+    const data = {
+      items: [
+        {
+          ...ROUTES.items[0],
+          route_nodes: [{ node_id: "n1", public_key: "ab".repeat(32), name: "Hop1" }],
+        },
+      ],
+    };
+    vi.spyOn(api, "apiGet").mockImplementation(async (path) => {
+      if (path === "/api/v1/routes") return data;
+      if (path.match(/\/api\/v1\/routes\/[^/]+$/)) return ROUTE_DETAIL;
+      if (path.includes("/history")) return ROUTE_HISTORY;
+      throw new Error(`Unexpected: ${path}`);
+    });
+    renderWithProviders(<Routes />);
+    const strip = await screen.findByTestId("route-history");
+    for (const el of [screen.getByText("Primary route"), screen.getByText(/^Hop1/)]) {
+      expect(
+        strip.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("reserves the history strip while detail and history are loading", async () => {
+    vi.spyOn(api, "apiGet").mockImplementation((path) =>
+      path === "/api/v1/routes" ? Promise.resolve(ROUTES) : new Promise(() => {}),
+    );
+    renderWithProviders(<Routes />);
+    expect(await screen.findByTestId("route-history")).toBeInTheDocument();
+  });
+
   it("shows an error on fetch failure", async () => {
     vi.spyOn(api, "apiGet").mockRejectedValue(new Error("routes error"));
     renderWithProviders(<Routes />);

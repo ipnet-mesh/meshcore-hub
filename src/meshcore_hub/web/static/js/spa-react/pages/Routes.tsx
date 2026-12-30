@@ -448,60 +448,62 @@ function MatchRow({
   );
 }
 
+/** Quality history bar. Its height is reserved even without data so the bar
+ * lines up across cards and nothing shifts while history loads. */
+function HistoryStrip({ history }: { history: RouteHistory | undefined }) {
+  const { t } = useTranslation();
+  const historyData = history?.data ?? [];
+
+  return (
+    <div className="mt-2 min-w-0 min-h-[3.625rem]" data-testid="route-history">
+      {history && <RouteDetailStrip data={history} />}
+      {historyData.length > 0 && (
+        <div className="flex text-xs opacity-70 mt-0.5 min-w-0">
+          {historyData.map((d, i) => (
+            <span key={d.date} className="flex-1 text-center min-w-0 truncate">
+              {i === historyData.length - 1
+                ? t("common.now")
+                : new Date(`${d.date}T00:00:00Z`).toLocaleDateString(
+                    undefined,
+                    { day: "2-digit", month: "2-digit", timeZone: "UTC" },
+                  )}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DetailContent({
   route,
   detail,
-  history,
   packetsEnabled,
   onNavigate,
 }: {
   route: RouteItem;
   detail: RouteDetail;
-  history: RouteHistory | undefined;
   packetsEnabled: boolean;
   onNavigate: (url: string) => void;
 }) {
   const { t } = useTranslation();
   const matches = detail.recent_matches || [];
-  const historyData = history?.data ?? [];
+  if (matches.length === 0) return null;
 
   return (
-    <div className="mt-2 space-y-3 text-sm">
-      {history && (
-        <div className="mb-3 min-w-0">
-          <RouteDetailStrip data={history} />
-          {historyData.length > 0 && (
-            <div className="flex text-xs opacity-70 mt-0.5 min-w-0">
-              {historyData.map((d, i) => (
-                <span key={d.date} className="flex-1 text-center min-w-0 truncate">
-                  {i === historyData.length - 1
-                    ? t("common.now")
-                    : new Date(`${d.date}T00:00:00Z`).toLocaleDateString(
-                        undefined,
-                        { day: "2-digit", month: "2-digit", timeZone: "UTC" },
-                      )}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {matches.length > 0 && (
-        <div>
-          <strong className="opacity-70">{t("routes.recent_packets")}</strong>
-          <div className="mt-2 space-y-2 overflow-hidden">
-            {matches.map((m, i) => (
-              <MatchRow
-                key={`${m.packet_hash || "match"}-${i}`}
-                match={m}
-                route={route}
-                packetsEnabled={packetsEnabled}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+    <div className="mt-2 text-sm">
+      <strong className="opacity-70">{t("routes.recent_packets")}</strong>
+      <div className="mt-2 space-y-2 overflow-hidden">
+        {matches.map((m, i) => (
+          <MatchRow
+            key={`${m.packet_hash || "match"}-${i}`}
+            match={m}
+            route={route}
+            packetsEnabled={packetsEnabled}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -567,9 +569,6 @@ function RouteCard({
                 </span>
               </div>
             </h2>
-            {route.description && (
-              <p className="text-sm opacity-70 mt-1">{route.description}</p>
-            )}
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {tip ? (
@@ -586,6 +585,10 @@ function RouteCard({
             )}
           </div>
         </div>
+        <HistoryStrip history={history} />
+        {route.description && (
+          <p className="grow-0 text-sm opacity-70 mt-1">{route.description}</p>
+        )}
         <div className="mt-2">
           <PathChips route={route} />
         </div>
@@ -609,7 +612,6 @@ function RouteCard({
           <DetailContent
             route={route}
             detail={detail}
-            history={history}
             packetsEnabled={packetsEnabled}
             onNavigate={onNavigate}
           />
