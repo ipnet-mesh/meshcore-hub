@@ -18,7 +18,7 @@ name: meshcore-hub-test-db
 
 services:
   test-postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     container_name: meshcore-hub-test-postgres
     ports:
       - "127.0.0.1:55432:5432"

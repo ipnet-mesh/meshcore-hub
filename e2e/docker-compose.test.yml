@@ -19,7 +19,7 @@ services:
   # PostgreSQL - ephemeral database for the e2e stack (not published to host)
   # ==========================================================================
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     container_name: meshcore-test-postgres
     environment:
       - POSTGRES_USER=meshcorehub
