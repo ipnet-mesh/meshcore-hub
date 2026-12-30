@@ -1785,15 +1785,22 @@ class TestPathStatsScheduler:
     ):
         """The first sweep must not wait for a whole interval."""
         import threading
+        import time
 
         monkeypatch.setenv("PATH_STATS_INTERVAL_SECONDS", "600")
         slept = 0
         sweeps: list[int] = []
         done = threading.Event()
+        real_sleep = time.sleep
 
         def fake_sleep(seconds):
+            # The patch is process-wide, so threads left running by other tests
+            # also land here; only the scheduler's own sleeps count.
             nonlocal slept
-            slept += seconds
+            if threading.current_thread() is sub._path_stats_thread:
+                slept += seconds
+            else:
+                real_sleep(seconds)
 
         def fake_run(db, retention_days):
             sweeps.append(slept)
