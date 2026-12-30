@@ -38,7 +38,7 @@
     "i18next": "^26.0.0",
     "i18next-browser-languagedetector": "^8",
     "leaflet": "^1.9.4",
-    "leaflet.markercluster": "^1.5.3",
+    "leaflet.markercluster": "^2.0.0",
     "react": "^19",
     "react-chartjs-2": "^5",
     "react-dom": "^19",
