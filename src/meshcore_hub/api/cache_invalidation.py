@@ -115,8 +115,13 @@ def invalidate_routes(request: Request) -> None:
 
 
 def invalidate_nodes(request: Request) -> None:
-    """Drop cached ``GET /nodes`` responses (endpoint-name keys, no key_builder)."""
+    """Drop cached ``GET /nodes`` responses (endpoint-name keys, no key_builder).
+
+    Also drops the ``topology`` namespace: name and lat/lon tags are embedded
+    in relay statistics and decide how ambiguous path hashes resolve.
+    """
     _drop(request, "nodes")
+    _drop(request, "topology")
 
 
 def invalidate_profiles(request: Request) -> None:

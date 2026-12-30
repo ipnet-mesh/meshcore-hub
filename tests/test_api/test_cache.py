@@ -1626,7 +1626,8 @@ class TestCacheInvalidationHelpers:
 
         cache = MagicMock()
         invalidate_nodes(_make_request_with_cache(cache))
-        cache.delete.assert_called_once_with("nodes")
+        dropped = [call.args[0] for call in cache.delete.call_args_list]
+        assert dropped == ["nodes", "topology"]
 
     def test_invalidate_profiles_drops_endpoint_name_prefix(self):
         from meshcore_hub.api.cache_invalidation import invalidate_profiles
@@ -1858,7 +1859,7 @@ class TestMutationInvalidationIntegration:
             },
         )
         assert resp.status_code == 201
-        for prefix in ("nodes", "/api/v1/messages", "advertisements"):
+        for prefix in ("nodes", "topology", "/api/v1/messages", "advertisements"):
             mock_cache.delete.assert_any_call(prefix)
         # Dashboard covers both key formats
         mock_cache.delete.assert_any_call("dashboard")

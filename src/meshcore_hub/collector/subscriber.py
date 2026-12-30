@@ -121,6 +121,8 @@ class Subscriber(LetsMeshNormalizer):
         self._route_evaluator_thread: Optional[threading.Thread] = None
         # Background route history backfill (long tick: completed days)
         self._route_history_backfill_thread: Optional[threading.Thread] = None
+        # Background packet path summaries (repeater insights / topology)
+        self._path_stats_thread: Optional[threading.Thread] = None
         # Load initial channel keys from database
         self._include_test_channel = self._load_channel_keys_from_db()
         self._letsmesh_decoder = LetsMeshPacketDecoder(
@@ -485,6 +487,9 @@ class Subscriber(LetsMeshNormalizer):
 
         def run_cleanup_loop() -> None:
             """Run async cleanup tasks in background thread."""
+            from meshcore_hub.common.config import CollectorSettings
+
+            path_stats_days = CollectorSettings().path_stats_retention_days
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
 
@@ -525,6 +530,7 @@ class Subscriber(LetsMeshNormalizer):
                                             raw_packet_retention_days=(
                                                 self._raw_packet_retention_days
                                             ),
+                                            path_stats_retention_days=path_stats_days,
                                         )
                                         logger.info(
                                             "Event cleanup completed: %s", stats
@@ -769,6 +775,51 @@ class Subscriber(LetsMeshNormalizer):
             if self._route_history_backfill_thread.is_alive():
                 logger.warning("Route history backfill thread did not stop cleanly")
 
+    def _start_path_stats_scheduler(self) -> None:
+        """Start background thread that summarises packet paths per day.
+
+        Disabled when the interval is 0 or raw packets are not captured.
+        """
+        from meshcore_hub.common.config import CollectorSettings
+
+        if not self._raw_packet_capture_enabled:
+            logger.info("Path statistics disabled (raw packet capture is off)")
+            return
+        interval = CollectorSettings().path_stats_interval_seconds
+        if interval <= 0:
+            logger.info("Path statistics disabled (interval=%ds)", interval)
+            return
+
+        logger.info("Starting path statistics (interval=%ds)", interval)
+
+        def run_path_stats_loop() -> None:
+            """Periodically refresh the daily relay/link summaries."""
+            from meshcore_hub.collector.path_stats import run_path_stats
+
+            while self._running:
+                for _ in range(interval):
+                    if not self._running:
+                        break
+                    time.sleep(1)
+                if self._running:
+                    try:
+                        rows = run_path_stats(self.db, self._raw_packet_retention_days)
+                        logger.info("Path statistics wrote %d rows", rows)
+                    except Exception as e:
+                        logger.error("Path statistics error: %s", e, exc_info=True)
+
+        self._path_stats_thread = threading.Thread(
+            target=run_path_stats_loop, daemon=True, name="path-stats"
+        )
+        self._path_stats_thread.start()
+
+    def _stop_path_stats_scheduler(self) -> None:
+        """Stop the path statistics thread."""
+        if self._path_stats_thread and self._path_stats_thread.is_alive():
+            self._path_stats_thread.join(timeout=5.0)
+            if self._path_stats_thread.is_alive():
+                logger.warning("Path statistics thread did not stop cleanly")
+
     def start(self) -> None:
         """Start the subscriber."""
         logger.info("Starting collector subscriber")
@@ -845,6 +896,9 @@ class Subscriber(LetsMeshNormalizer):
         # Start route history backfill (no-op when disabled)
         self._start_route_history_backfill_scheduler()
 
+        # Start packet path summaries (no-op when disabled)
+        self._start_path_stats_scheduler()
+
         # Start health reporter for Docker health checks
         self._health_reporter = HealthReporter(
             component="collector",
@@ -891,6 +945,9 @@ class Subscriber(LetsMeshNormalizer):
 
         # Stop route history backfill
         self._stop_route_history_backfill_scheduler()
+
+        # Stop packet path summaries
+        self._stop_path_stats_scheduler()
 
         # Stop webhook processor
         self._stop_webhook_processor()

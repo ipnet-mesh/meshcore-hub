@@ -19,6 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from meshcore_hub import __version__
 from meshcore_hub.collector.letsmesh_decoder import LetsMeshPacketDecoder
+from meshcore_hub.common.geo import effective_location
 from meshcore_hub.common.i18n import load_locale, t
 from meshcore_hub.common.schemas import RadioConfig
 from meshcore_hub.web.middleware import (
@@ -217,6 +218,9 @@ def _build_endpoint_access(
             "GET": _OPEN,
         },
         "v1/packet-groups": {
+            "GET": _OPEN,
+        },
+        "v1/topology": {
             "GET": _OPEN,
         },
         "v1/dashboard": {
@@ -1139,35 +1143,24 @@ def create_app(
 
                 for node in nodes:
                     tags = node.get("tags", [])
-                    tag_lat = None
-                    tag_lon = None
                     friendly_name = None
                     role = None
 
                     for tag in tags:
                         key = tag.get("key")
-                        if key == "lat":
-                            try:
-                                tag_lat = float(tag.get("value"))
-                            except (ValueError, TypeError):
-                                pass
-                        elif key == "lon":
-                            try:
-                                tag_lon = float(tag.get("value"))
-                            except (ValueError, TypeError):
-                                pass
-                        elif key == "friendly_name":
+                        if key == "friendly_name":
                             friendly_name = tag.get("value")
                         elif key == "role":
                             role = tag.get("value")
 
-                    lat = tag_lat if tag_lat is not None else node.get("lat")
-                    lon = tag_lon if tag_lon is not None else node.get("lon")
-
-                    if lat is None or lon is None:
+                    location = effective_location(
+                        {tag.get("key"): tag.get("value") for tag in tags},
+                        node.get("lat"),
+                        node.get("lon"),
+                    )
+                    if location is None:
                         continue
-                    if lat == 0.0 and lon == 0.0:
-                        continue
+                    lat, lon = location
 
                     nodes_with_coords += 1
                     display_name = (
@@ -1316,6 +1309,7 @@ def create_app(
             "dashboard": "/dashboard",
             "nodes": "/nodes",
             "advertisements": "/advertisements",
+            "topology": "/repeaters",
             "map": "/map",
             "members": "/members",
             "pages": "/pages",
@@ -1341,6 +1335,7 @@ def create_app(
             ("/dashboard", "hourly", "0.9", "dashboard"),
             ("/nodes", "hourly", "0.9", "nodes"),
             ("/advertisements", "hourly", "0.8", "advertisements"),
+            ("/repeaters", "hourly", "0.7", "topology"),
             ("/channels", "daily", "0.7", "channels"),
             ("/map", "daily", "0.7", "map"),
             ("/members", "weekly", "0.6", "members"),
