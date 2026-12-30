@@ -31,6 +31,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_PATH_STATS_STARTUP_DELAY_SECONDS = 15
+
 
 # Handler type: receives (public_key, event_type, payload, db_manager),
 # returns the underlying event's event_hash (or None) so the subscriber can
@@ -796,8 +798,11 @@ class Subscriber(LetsMeshNormalizer):
             """Periodically refresh the daily relay/link summaries."""
             from meshcore_hub.collector.path_stats import run_path_stats
 
+            # Run soon after startup so a new install has data to show, but
+            # let the collector settle first.
+            delay = min(interval, _PATH_STATS_STARTUP_DELAY_SECONDS)
             while self._running:
-                for _ in range(interval):
+                for _ in range(delay):
                     if not self._running:
                         break
                     time.sleep(1)
@@ -807,6 +812,7 @@ class Subscriber(LetsMeshNormalizer):
                         logger.info("Path statistics wrote %d rows", rows)
                     except Exception as e:
                         logger.error("Path statistics error: %s", e, exc_info=True)
+                delay = interval
 
         self._path_stats_thread = threading.Thread(
             target=run_path_stats_loop, daemon=True, name="path-stats"

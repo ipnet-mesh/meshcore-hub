@@ -191,7 +191,7 @@ def _collect_links(
 
 
 @router.get("/repeaters", response_model=RepeaterList)
-@cached("topology/repeaters", ttl_setting="redis_cache_ttl_dashboard")
+@cached("topology/repeaters")
 def list_repeaters(
     _: RequireRead,
     session: DbSession,
@@ -288,7 +288,6 @@ def _hourly_activity(session: Session, hashes: list[str], days: int) -> list[int
 @router.get("/nodes/{public_key}", response_model=NodeRelayStats)
 @cached(
     "topology/nodes",
-    ttl_setting="redis_cache_ttl_dashboard",
     key_builder=_node_key_builder,
 )
 def get_node_relay_stats(
@@ -377,7 +376,7 @@ def get_node_relay_stats(
 
 
 @router.get("/links", response_model=TopologyLinks)
-@cached("topology/links", ttl_setting="redis_cache_ttl_dashboard")
+@cached("topology/links")
 def list_links(
     _: RequireRead,
     session: DbSession,

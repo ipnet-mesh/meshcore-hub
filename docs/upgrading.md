@@ -22,7 +22,7 @@ The first cleanup after upgrading may delete a large backlog. To see the size fi
 
 On by default and non-breaking. A new **Repeaters** page ranks repeaters by traffic, node pages show relay activity, the map can draw links, and Packets can be filtered by a repeater it passed through. See [topology.md](topology.md).
 
-- A migration adds three empty tables, `path_hop_daily`, `path_link_daily` and `observer_link_daily`. The collector fills them from captured packets, starting one interval (10 minutes) after it starts. History builds from there.
+- A migration adds three empty tables, `path_hop_daily`, `path_link_daily` and `observer_link_daily`. The collector fills them from captured packets, starting about 15 seconds after it starts and then every 10 minutes. History builds from there.
 - Set `FEATURE_TOPOLOGY=false` to hide the UI and `PATH_STATS_INTERVAL_SECONDS=0` to stop the collector work.
 - Other new variables: `PATH_STATS_RETENTION_DAYS` (90) and `PATH_LINK_MAX_KM` (150).
 
