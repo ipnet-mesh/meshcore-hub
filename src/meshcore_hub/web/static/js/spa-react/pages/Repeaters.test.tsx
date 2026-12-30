@@ -46,41 +46,61 @@ describe("Repeaters", () => {
     expect(screen.getByText("Far")).toBeInTheDocument();
   });
 
-  it("refetches when the period changes", async () => {
+  it("applies the period and unknown filters through the shared form", async () => {
     const get = vi.spyOn(api, "apiGet").mockResolvedValue(LIST);
     renderWithProviders(<Repeaters />);
-    fireEvent.click(screen.getByTestId("period-30"));
+    await screen.findByText("Alpha");
+    expect(screen.queryByTestId("show-unknown")).toBeNull();
+    fireEvent.click(document.querySelector("#filter-toggle")!);
+
+    fireEvent.change(document.querySelector('select[name="days"]')!, {
+      target: { value: "30" },
+    });
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",
-        { days: 30, include_unknown: false },
+        { days: 30, include_unknown: false, limit: 20, offset: 0 },
+        expect.anything(),
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("show-unknown"));
+    await waitFor(() => {
+      expect(get).toHaveBeenLastCalledWith(
+        "/api/v1/topology/repeaters",
+        { days: 30, include_unknown: true, limit: 20, offset: 0 },
         expect.anything(),
       );
     });
   });
 
-  it("hides unknown repeaters until asked, keeping the period", async () => {
-    const get = vi.spyOn(api, "apiGet").mockResolvedValue(LIST);
-    renderWithProviders(<Repeaters />, { route: "/repeaters?days=30" });
-    const toggle = await screen.findByTestId("show-unknown");
-    expect(toggle).not.toBeChecked();
-    fireEvent.click(toggle);
-    await waitFor(() => {
-      expect(get).toHaveBeenLastCalledWith(
-        "/api/v1/topology/repeaters",
-        { days: 30, include_unknown: true },
-        expect.anything(),
-      );
-    });
+  it("paginates, continuing the ranking and keeping filters", async () => {
+    const get = vi
+      .spyOn(api, "apiGet")
+      .mockResolvedValue({ ...LIST, total: 45 });
+    renderWithProviders(<Repeaters />, { route: "/repeaters?days=30&page=2" });
+    await screen.findByText("Alpha");
+    expect(get).toHaveBeenCalledWith(
+      "/api/v1/topology/repeaters",
+      { days: 30, include_unknown: false, limit: 20, offset: 20 },
+      expect.anything(),
+    );
+    expect(screen.getAllByTestId("list-row")[0]).toHaveTextContent(/^21/);
+    expect(screen.getByTestId("pagination-next")).toHaveAttribute(
+      "href",
+      "/repeaters?page=3&days=30&limit=20",
+    );
   });
 
   it("shows empty and error states", async () => {
-    vi.spyOn(api, "apiGet").mockResolvedValue({ ...LIST, items: [] });
+    vi.spyOn(api, "apiGet").mockResolvedValue({ ...LIST, items: [], total: 0 });
     const { unmount } = renderWithProviders(<Repeaters />);
     expect(await screen.findByText("topology.no_data")).toBeInTheDocument();
     unmount();
     vi.spyOn(api, "apiGet").mockRejectedValue(new Error("boom"));
-    renderWithProviders(<Repeaters />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    const { container } = renderWithProviders(<Repeaters />);
+    await waitFor(() => {
+      expect(container.querySelector('[data-tip="boom"]')).not.toBeNull();
+    });
   });
 });

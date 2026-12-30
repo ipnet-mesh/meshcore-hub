@@ -97,6 +97,16 @@ def test_unknown_repeaters_listed_only_on_request(client_no_auth, topology):
     assert body["items"][-1]["hashes"] == ["DD"]
 
 
+def test_repeaters_paginated(client_no_auth, topology):
+    url = "/api/v1/topology/repeaters"
+    pages = [
+        client_no_auth.get(url, params={"limit": 1, "offset": offset}).json()
+        for offset in (0, 1, 2)
+    ]
+    assert [p["total"] for p in pages] == [2, 2, 2]
+    assert [[i["hashes"][0] for i in p["items"]] for p in pages] == [["AA"], ["CC"], []]
+
+
 def test_repeaters_respects_days(client_no_auth, api_db_session, topology):
     api_db_session.add(_hop("AA", 100, day=NOW - timedelta(days=10)))
     api_db_session.commit()

@@ -10,7 +10,9 @@ test.describe("topology", () => {
     await expectListLoaded(page);
     // A1FA only matches a chat node, which cannot relay, so it is unknown.
     await expect(page.getByTestId("list-row")).toHaveCount(2);
-    await page.getByTestId("show-unknown").check();
+    await openFilters(page);
+    await page.getByTestId("show-unknown").click();
+    await expect(page).toHaveURL(/include_unknown=true/);
     await expect(page.getByTestId("list-row")).toHaveCount(3);
 
     const bravo = page.getByTestId("list-row").filter({ hasText: "Bravo Node" });

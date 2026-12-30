@@ -198,6 +198,7 @@ def list_repeaters(
     request: Request,
     days: int = Query(7, ge=1, le=_MAX_DAYS),
     limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     include_unknown: bool = Query(
         False, description="Also list hashes that match no known node"
     ),
@@ -270,7 +271,7 @@ def list_repeaters(
         total_packets=total_packets,
         total=len(ranked),
         unknown_count=unknown_count,
-        items=ranked[:limit],
+        items=ranked[offset : offset + limit],
     )
 
 

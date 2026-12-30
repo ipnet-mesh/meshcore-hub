@@ -1,12 +1,22 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 
-import { ErrorAlert, Loading } from "@/components/Alerts";
+import { Loading } from "@/components/Alerts";
 import { EmptyRow } from "@/components/EmptyState";
+import {
+  autoSubmit,
+  FilterField,
+  FilterForm,
+  FilterSelect,
+} from "@/components/FilterForm";
+import { ListToolbar } from "@/components/ListToolbar";
 import { PageHeader } from "@/components/PageHeader";
+import { Pagination } from "@/components/Pagination";
 import { PathStatusBadge } from "@/components/PathStatusBadge";
 import { IconRepeater } from "@/components/icons";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiGet } from "@/utils/api";
 import { formatNumber, formatRelativeTime } from "@/utils/format";
@@ -19,6 +29,7 @@ import {
 } from "@/utils/topology";
 
 const PERIODS = [1, 7, 30];
+const DEFAULT_DAYS = 7;
 
 function RepeaterIdentity({ entry }: { entry: RepeaterStats }) {
   const { t } = useTranslation();
@@ -69,77 +80,98 @@ function RepeaterIdentity({ entry }: { entry: RepeaterStats }) {
 export function Repeaters() {
   const { t } = useTranslation();
   usePageTitle("entities.repeaters");
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requested = Number(searchParams.get("days"));
-  const days = PERIODS.includes(requested) ? requested : 7;
+  const [searchParams] = useSearchParams();
 
-  const showUnknown = searchParams.get("unknown") === "1";
+  const requestedDays = Number(searchParams.get("days"));
+  const days = PERIODS.includes(requestedDays) ? requestedDays : DEFAULT_DAYS;
+  const includeUnknown = searchParams.get("include_unknown") === "true";
+  const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
+  const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
+  const offset = (page - 1) * limit;
 
-  const setParam = (key: string, value: string | null) =>
-    setSearchParams((previous) => {
-      const next = new URLSearchParams(previous);
-      if (value === null) next.delete(key);
-      else next.set(key, value);
-      return next;
-    });
+  const [filterOpen, setFilterOpen] = useState(
+    days !== DEFAULT_DAYS || includeUnknown,
+  );
+  const autoRefresh = useAutoRefresh();
 
-  const params = { days, include_unknown: showUnknown };
+  const params = { days, include_unknown: includeUnknown, limit, offset };
   const { data, error } = useQuery({
     queryKey: qk.topology.repeaters(params),
     queryFn: ({ signal }) =>
       apiGet<RepeaterList>("/api/v1/topology/repeaters", params, { signal }),
+    refetchInterval: autoRefresh.refetchInterval,
   });
 
   return (
     <div>
-      <PageHeader title={t("entities.repeaters")} icon={IconRepeater}>
-        <div className="join" role="group" aria-label={t("topology.period")}>
-          {PERIODS.map((period) => (
-            <button
-              key={period}
-              className={`btn btn-sm join-item ${period === days ? "btn-active" : ""}`}
-              aria-pressed={period === days}
-              data-testid={`period-${period}`}
-              onClick={() => setParam("days", String(period))}
-            >
-              {t("topology.days_short", { count: period })}
-            </button>
-          ))}
+      <PageHeader title={t("entities.repeaters")} icon={IconRepeater} />
+
+      <ListToolbar
+        total={data ? data.total : null}
+        error={error?.message}
+        autoRefresh={{
+          paused: autoRefresh.paused,
+          onToggle: autoRefresh.toggle,
+          intervalSeconds: autoRefresh.intervalSeconds,
+        }}
+        filterToggle={{
+          open: filterOpen,
+          onChange: () => setFilterOpen((open) => !open),
+        }}
+      />
+
+      {filterOpen && (
+        <div className="mb-4">
+          <FilterForm basePath="/repeaters">
+            <FilterField label={t("topology.period")}>
+              <FilterSelect
+                name="days"
+                key={`days-${days}`}
+                defaultValue={String(days)}
+                onChange={autoSubmit}
+                options={PERIODS.map((period) => ({
+                  value: String(period),
+                  label: t("time.last_n_days", { n: period }),
+                }))}
+              />
+            </FilterField>
+            <FilterField label={t("topology.status.unknown")}>
+              <label
+                className="label cursor-pointer justify-start gap-2 py-1"
+                title={t("topology.status_help.unknown")}
+              >
+                <input
+                  type="checkbox"
+                  name="include_unknown"
+                  value="true"
+                  key={`include_unknown-${includeUnknown}`}
+                  className="checkbox checkbox-sm"
+                  data-testid="show-unknown"
+                  defaultChecked={includeUnknown}
+                  onChange={autoSubmit}
+                />
+                <span className="text-sm">
+                  {t("topology.show_unknown", {
+                    count: formatNumber(data?.unknown_count ?? 0),
+                  })}
+                </span>
+              </label>
+            </FilterField>
+          </FilterForm>
         </div>
-      </PageHeader>
+      )}
 
       <p className="text-sm opacity-70 mb-4">{t("topology.repeaters_intro")}</p>
 
-      {error ? (
-        <ErrorAlert message={error.message} />
-      ) : !data ? (
-        <Loading />
+      {!data ? (
+        !error && <Loading />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm mb-2">
-            <span>
-              {t("topology.relayed_total", {
-                count: formatNumber(data.total_packets),
-              })}
-            </span>
-            <label
-              className="flex items-center gap-2 cursor-pointer"
-              title={t("topology.status_help.unknown")}
-            >
-              <input
-                type="checkbox"
-                className="checkbox checkbox-sm"
-                data-testid="show-unknown"
-                checked={showUnknown}
-                onChange={(e) =>
-                  setParam("unknown", e.currentTarget.checked ? "1" : null)
-                }
-              />
-              {t("topology.show_unknown", {
-                count: formatNumber(data.unknown_count),
-              })}
-            </label>
-          </div>
+          <p className="text-sm mb-2">
+            {t("topology.relayed_total", {
+              count: formatNumber(data.total_packets),
+            })}
+          </p>
           <div className="overflow-x-auto surface">
             <table className="table">
               <thead>
@@ -168,7 +200,7 @@ export function Repeaters() {
                       key={entry.node?.public_key ?? entry.hashes[0]}
                       data-testid="list-row"
                     >
-                      <td className="opacity-70">{index + 1}</td>
+                      <td className="opacity-70">{offset + index + 1}</td>
                       <td>
                         <RepeaterIdentity entry={entry} />
                       </td>
@@ -198,6 +230,17 @@ export function Repeaters() {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            page={page}
+            totalPages={Math.ceil(data.total / limit)}
+            basePath="/repeaters"
+            params={{
+              days: String(days),
+              include_unknown: includeUnknown ? "true" : "",
+              limit: String(limit),
+            }}
+          />
         </>
       )}
     </div>
