@@ -1,7 +1,5 @@
-export type TranslateFn = (
-  key: string,
-  params?: Record<string, unknown>,
-) => string;
+/** The route labels take no variables, so any translator that accepts a key fits. */
+export type TranslateFn = (key: string) => string;
 
 export interface RouteResultLike {
   quality?: string | null;
