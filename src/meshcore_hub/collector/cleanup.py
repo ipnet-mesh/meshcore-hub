@@ -17,6 +17,9 @@ from meshcore_hub.common.models import (
     Message,
     Node,
     NodeTag,
+    ObserverLinkDaily,
+    PathHopDaily,
+    PathLinkDaily,
     RawPacket,
     Telemetry,
     TracePath,
@@ -37,6 +40,7 @@ class CleanupStats:
         self.event_logs_deleted: int = 0
         self.raw_packets_deleted: int = 0
         self.event_observers_deleted: int = 0
+        self.path_stats_deleted: int = 0
         self.nodes_deleted: int = 0
         self.observers_cleared: int = 0
         self.total_deleted: int = 0
@@ -51,6 +55,7 @@ class CleanupStats:
             f"event_logs={self.event_logs_deleted}, "
             f"raw_packets={self.raw_packets_deleted}, "
             f"event_observers={self.event_observers_deleted}, "
+            f"path_stats={self.path_stats_deleted}, "
             f"nodes={self.nodes_deleted}, "
             f"observers_cleared={self.observers_cleared})"
         )
@@ -61,6 +66,7 @@ async def cleanup_old_data(
     retention_days: int,
     dry_run: bool = False,
     raw_packet_retention_days: int | None = None,
+    path_stats_retention_days: int | None = None,
 ) -> CleanupStats:
     """Delete event data older than the retention period.
 
@@ -71,6 +77,8 @@ async def cleanup_old_data(
         raw_packet_retention_days: Days to retain raw packets (falls back to
             ``retention_days`` when None). Raw-packet cleanup runs whenever data
             cleanup runs, independent of whether capture is currently enabled.
+        path_stats_retention_days: Days to retain daily relay/link summaries
+            (left untouched when None).
 
     Returns:
         CleanupStats object with deletion counts
@@ -128,6 +136,16 @@ async def cleanup_old_data(
         db, EventObserver, cutoff_date, "event_observers", dry_run
     )
 
+    # Clean up daily relay/link summaries (independent retention window)
+    if path_stats_retention_days is not None:
+        path_stats_cutoff = datetime.now(timezone.utc) - timedelta(
+            days=path_stats_retention_days
+        )
+        for model in (PathHopDaily, PathLinkDaily, ObserverLinkDaily):
+            stats.path_stats_deleted += await _cleanup_table(
+                db, model, path_stats_cutoff, model.__tablename__, dry_run
+            )
+
     stats.total_deleted = (
         stats.advertisements_deleted
         + stats.messages_deleted
@@ -136,6 +154,7 @@ async def cleanup_old_data(
         + stats.event_logs_deleted
         + stats.raw_packets_deleted
         + stats.event_observers_deleted
+        + stats.path_stats_deleted
     )
 
     # Clear the is_observer flag for nodes whose events were all pruned above.

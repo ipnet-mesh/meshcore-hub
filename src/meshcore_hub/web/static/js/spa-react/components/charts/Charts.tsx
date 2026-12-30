@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import {
   buildActivityChart,
+  buildHourlyBar,
   buildLineChart,
   buildRouteDetailStrip,
   buildRoutesTrend,
@@ -81,6 +82,24 @@ export function StackedBarChart({
 }) {
   useThemeColors();
   const cfg = buildStackedBar(buckets, colors);
+  return (
+    <ChartFrame className={className}>
+      {cfg && <Bar data={cfg.data} options={cfg.options} />}
+    </ChartFrame>
+  );
+}
+
+export function HourlyBarChart({
+  counts,
+  label,
+  className = "h-32",
+}: {
+  counts: number[];
+  label: string;
+  className?: string;
+}) {
+  useThemeColors();
+  const cfg = buildHourlyBar(counts, label);
   return (
     <ChartFrame className={className}>
       {cfg && <Bar data={cfg.data} options={cfg.options} />}

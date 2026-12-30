@@ -91,6 +91,8 @@ The collector subscribes to MQTT events and persists them to the database. For p
 | `CHANNEL_REFRESH_INTERVAL_SECONDS` | `300` | Seconds between channel-key refresh from the database (minimum `10`) |
 | `ROUTE_EVALUATOR_INTERVAL_SECONDS` | `300` | Seconds between route health evaluations. `0` disables the background evaluator (route cards then stay `unknown`). See [routes.md](routes.md) |
 | `ROUTE_HISTORY_BACKFILL_INTERVAL_SECONDS` | `3600` | Seconds between route-health history backfill sweeps (recomputes completed-day buckets for the retention window). `0` disables the backfill; the dashboard strip and `/routes/{id}/history` then only reflect the live 300 s evaluator sweeps. See [routes.md](routes.md) |
+| `PATH_LINK_MAX_KM` | `150` | Longest plausible radio link in km (read by the API). Rules out candidates when a path hash matches several nodes |
+| `PATH_STATS_INTERVAL_SECONDS` | `600` | Seconds between packet path summaries (repeater insights and map links). `0` disables them. See [topology.md](topology.md) |
 
 ### Observer Ingestion Filters
 
@@ -166,6 +168,7 @@ The collector automatically cleans up old event data and inactive nodes. Retenti
 | `NODE_CLEANUP_DAYS` | `30` | Remove nodes not seen for this many days |
 | `RAW_PACKET_CAPTURE_ENABLED` | `false` | Capture raw packets into `raw_packets`. In Compose, derived from `FEATURE_PACKETS` — see [letsmesh.md → Raw Packet Capture](letsmesh.md#raw-packet-capture) |
 | `RAW_PACKET_RETENTION_DAYS` | `2` | Days to retain raw packets (independent of `DATA_RETENTION_DAYS`). Bounds the `packet_path_hops` table size (hops cascade-delete with their raw packet) and therefore the route evaluator's query cost |
+| `PATH_STATS_RETENTION_DAYS` | `90` | Days to retain daily relay and link summaries. The API reports at most 90 days |
 
 ## Spam Detection
 
@@ -257,8 +260,9 @@ Control which pages are visible in the web dashboard. Disabled features are full
 | `FEATURE_PACKETS` | `true` | Enable the `/packets` raw-packet browser. In Compose this also drives `RAW_PACKET_CAPTURE_ENABLED` on the collector |
 | `FEATURE_SPAM_DETECTION` | `true` | Show the "show potential spam" toggle on `/messages`. In Compose this also drives `SPAM_DETECTION_ENABLED` on the collector + api — see [Spam Detection](#spam-detection) |
 | `FEATURE_ROUTES` | `true` | Enable the `/routes` page (route health monitoring). See [routes.md](routes.md) |
+| `FEATURE_TOPOLOGY` | `true` | Enable the `/repeaters` page, relay activity on node pages, and map links. See [topology.md](topology.md) |
 
-**Dependencies:** Dashboard auto-disables when all of Nodes/Advertisements/Messages are disabled. Map auto-disables when Nodes is disabled. Members auto-disables when OIDC is disabled (set via `OIDC_ENABLED`).
+**Dependencies:** Topology auto-disables when Packets is disabled. Dashboard auto-disables when all of Nodes/Advertisements/Messages are disabled. Map auto-disables when Nodes is disabled. Members auto-disables when OIDC is disabled (set via `OIDC_ENABLED`).
 
 ## Traefik
 

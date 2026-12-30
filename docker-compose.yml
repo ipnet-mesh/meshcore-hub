@@ -268,6 +268,8 @@ services:
       - SPAM_RESCORE_INTERVAL_SECONDS=${SPAM_RESCORE_INTERVAL_SECONDS:-120}
       # Route health monitoring (evaluator + history backfill cadence; 0 disables each).
       - ROUTE_EVALUATOR_INTERVAL_SECONDS=${ROUTE_EVALUATOR_INTERVAL_SECONDS:-300}
+      - PATH_STATS_INTERVAL_SECONDS=${PATH_STATS_INTERVAL_SECONDS:-600}
+      - PATH_STATS_RETENTION_DAYS=${PATH_STATS_RETENTION_DAYS:-90}
       - ROUTE_HISTORY_BACKFILL_INTERVAL_SECONDS=${ROUTE_HISTORY_BACKFILL_INTERVAL_SECONDS:-3600}
     command: ["collector"]
     healthcheck:
@@ -336,6 +338,7 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - REDIS_KEY_PREFIX=${REDIS_KEY_PREFIX:-hub}
       - REDIS_CACHE_TTL=${REDIS_CACHE_TTL:-30}
+      - PATH_LINK_MAX_KM=${PATH_LINK_MAX_KM:-150}
       - REDIS_CACHE_TTL_DASHBOARD=${REDIS_CACHE_TTL_DASHBOARD:-3600}
       - REDIS_CACHE_TTL_FEEDS=${REDIS_CACHE_TTL_FEEDS:-300}
       # RSS/Atom feeds kill switch (bridged from FEATURE_FEEDS so the API, the
@@ -449,6 +452,7 @@ services:
       - FEATURE_SPAM_DETECTION=${FEATURE_SPAM_DETECTION:-true}
       # Routes page (route health monitoring) is on by default.
       - FEATURE_ROUTES=${FEATURE_ROUTES:-true}
+      - FEATURE_TOPOLOGY=${FEATURE_TOPOLOGY:-true}
       # RSS/Atom feeds (/feeds/* + autodiscovery links); mirrors the API's
       # FEEDS_ENABLED switch via Compose.
       - FEATURE_FEEDS=${FEATURE_FEEDS:-true}

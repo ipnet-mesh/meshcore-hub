@@ -21,6 +21,7 @@ from sqlalchemy import delete
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from meshcore_hub.collector.path_stats import summarise_day
 from meshcore_hub.common.config import get_common_settings
 from meshcore_hub.common.database import (
     create_database_engine,
@@ -33,7 +34,10 @@ from meshcore_hub.common.models import (
     Message,
     Node,
     NodeTag,
+    ObserverLinkDaily,
     PacketPathHop,
+    PathHopDaily,
+    PathLinkDaily,
     RawPacket,
     Route,
     RouteNode,
@@ -79,6 +83,9 @@ def clear(session: Session) -> None:
         RouteObserver,
         RouteNode,
         Route,
+        ObserverLinkDaily,
+        PathLinkDaily,
+        PathHopDaily,
         PacketPathHop,
         RawPacket,
         EventObserver,
@@ -570,6 +577,9 @@ def main() -> None:
                     session, nodes, advert_events, message_events, custom_channel_idx
                 )
                 seed_packet_filler(session, nodes)
+                # Seeded packets are hours old, so may span midnight UTC.
+                for days_ago in (1, 0):
+                    summarise_day(session, _ago(days=days_ago).date(), NOW)
                 seed_routes(session, nodes, first_raw_packet_id)
                 seed_profiles(session, nodes)
                 session.commit()

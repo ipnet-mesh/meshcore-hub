@@ -303,6 +303,27 @@ export function buildActivityChart(
   return { data: { labels, datasets }, options: createChartOptions(true) };
 }
 
+/** One bar per UTC hour of day. */
+export function buildHourlyBar(
+  counts: number[],
+  label: string,
+): ChartConfig<"bar"> | null {
+  if (!counts.some((count) => count > 0)) return null;
+  const { plugins, scales } = createChartOptions(false);
+  return {
+    data: {
+      labels: counts.map((_, hour) => `${String(hour).padStart(2, "0")}:00`),
+      datasets: [{ label, data: counts, backgroundColor: ChartColors.packets }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: plugins as ChartOptions<"bar">["plugins"],
+      scales: scales as ChartOptions<"bar">["scales"],
+    },
+  };
+}
+
 type StackedBarDataset = ChartDataset<"bar"> & { rawCount?: number };
 
 export function buildStackedBar(

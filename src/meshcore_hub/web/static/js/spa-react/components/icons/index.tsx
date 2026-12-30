@@ -234,6 +234,19 @@ export function IconPath(props: IconProps) {
   );
 }
 
+export function IconRepeater(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M12 12v9m-3 0h6M12 12a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM8.1 14.4a5.5 5.5 0 010-7.8m7.8 0a5.5 5.5 0 010 7.8M5.3 17.2a9.5 9.5 0 010-13.4m13.4 0a9.5 9.5 0 010 13.4"
+      />
+    </svg>
+  );
+}
+
 export function IconUser(props: IconProps) {
   return (
     <svg {...base(props)}>
