@@ -20,6 +20,7 @@ import { Nodes } from "@/pages/Nodes";
 import { NodeDetailPage } from "@/pages/NodeDetail";
 import { Channels } from "@/pages/Channels";
 import { RoutesPage } from "@/pages/Routes";
+import { Repeaters } from "@/pages/Repeaters";
 import { Messages } from "@/pages/Messages";
 import { Advertisements } from "@/pages/Advertisements";
 import { Packets } from "@/pages/Packets";
@@ -57,6 +58,7 @@ function useNavActiveState() {
     if (features.nodes !== false) titles["/nodes"] = compose("entities.nodes");
     if (features.channels !== false) titles["/channels"] = compose("entities.channels");
     if (features.routes !== false) titles["/routes"] = compose("entities.routes");
+    if (features.topology !== false) titles["/repeaters"] = compose("entities.repeaters");
     if (features.messages !== false) titles["/messages"] = compose("entities.messages");
     if (features.advertisements !== false) titles["/advertisements"] = compose("entities.advertisements");
     if (features.packets !== false) titles["/packets"] = compose("entities.packets");
@@ -151,6 +153,16 @@ function AppRoutes() {
           element={
             <ErrorBoundary>
               <RoutesPage />
+            </ErrorBoundary>
+          }
+        />
+      )}
+      {features.topology !== false && (
+        <Route
+          path="/repeaters"
+          element={
+            <ErrorBoundary>
+              <Repeaters />
             </ErrorBoundary>
           }
         />

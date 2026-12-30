@@ -155,6 +155,7 @@ export function Packets() {
   const eventType = searchParams.get("event_type") ?? "";
   const channelIdx = searchParams.get("channel_idx") ?? "";
   const pathHashBytes = searchParams.get("path_hash_bytes") ?? "";
+  const pathNode = searchParams.get("path_node") ?? "";
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
   const sort = searchParams.get("sort") ?? "time";
@@ -165,7 +166,8 @@ export function Packets() {
     search !== "" ||
     eventType !== "" ||
     channelIdx !== "" ||
-    pathHashBytes !== "";
+    pathHashBytes !== "" ||
+    pathNode !== "";
   const [filterOpen, setFilterOpen] = useState(hasActiveFilters);
 
   const autoRefresh = useAutoRefresh();
@@ -176,6 +178,7 @@ export function Packets() {
       eventType,
       channelIdx,
       pathHashBytes,
+      pathNode,
       limit,
       offset,
       sort,
@@ -193,6 +196,7 @@ export function Packets() {
       if (eventType) apiParams.event_type = eventType;
       if (channelIdx !== "") apiParams.channel_idx = channelIdx;
       if (pathHashBytes !== "") apiParams.path_hash_bytes = pathHashBytes;
+      if (pathNode) apiParams.path_node = pathNode;
 
       const [groupsData, channelsData] = await Promise.all([
         apiGet<PacketGroupsResponse>("/api/v1/packet-groups", apiParams, {
@@ -227,6 +231,7 @@ export function Packets() {
       event_type: eventType,
       channel_idx: channelIdx,
       path_hash_bytes: pathHashBytes,
+      path_node: pathNode,
       ...overrides,
     };
     const params = new URLSearchParams();
@@ -243,6 +248,7 @@ export function Packets() {
     event_type: eventType,
     channel_idx: channelIdx,
     path_hash_bytes: pathHashBytes,
+    path_node: pathNode,
     limit: String(limit),
   };
   const noneFound = t("common.no_entity_found", {
@@ -328,6 +334,18 @@ export function Packets() {
                   </option>
                 ))}
               </select>
+            </FilterField>
+            <FilterField label={t("packets.filter_path_node")}>
+              <input
+                key={pathNode}
+                type="text"
+                name="path_node"
+                defaultValue={pathNode}
+                placeholder="A1FA"
+                pattern="([0-9A-Fa-f]{2}){1,3}"
+                title={t("packets.filter_path_node_help")}
+                className="input input-sm w-32 font-mono"
+              />
             </FilterField>
           </FilterForm>
         </div>

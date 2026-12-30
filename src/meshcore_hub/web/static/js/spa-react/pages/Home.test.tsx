@@ -58,7 +58,7 @@ describe("Home", () => {
   });
 
   const ALL = [
-    "/dashboard", "/nodes", "/advertisements", "/routes", "/channels",
+    "/dashboard", "/nodes", "/advertisements", "/routes", "/repeaters", "/channels",
     "/messages", "/packets", "/map", "/members",
   ];
   const hrefs = (selector: string) =>

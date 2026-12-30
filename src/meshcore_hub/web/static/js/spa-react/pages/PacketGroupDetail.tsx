@@ -625,6 +625,14 @@ export function PacketGroupDetail() {
                 </ul>
               )}
             </div>
+            <Link
+              to={`/packets?path_node=${popover.hash}`}
+              onClick={() => setPopover(null)}
+              data-testid="path-node-packets"
+              className="link link-hover block px-3 py-2 text-xs border-t border-base-200"
+            >
+              {t("packets.path_node_packets", { hash: popover.hash })}
+            </Link>
           </div>,
           document.body,
         )}

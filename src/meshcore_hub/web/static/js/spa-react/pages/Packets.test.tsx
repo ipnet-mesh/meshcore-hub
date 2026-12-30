@@ -67,4 +67,16 @@ describe("Packets", () => {
       expect(screen.queryByText("hash1")).not.toBeInTheDocument();
     });
   });
+
+  it("passes the path node filter to the API", async () => {
+    mockPacketsApi();
+    renderWithProviders(<Packets />, { route: "/packets?path_node=A1FA" });
+    await screen.findByText("hash1");
+    expect(api.apiGet).toHaveBeenCalledWith(
+      "/api/v1/packet-groups",
+      expect.objectContaining({ path_node: "A1FA" }),
+      expect.anything(),
+    );
+    expect(screen.getByDisplayValue("A1FA")).toBeInTheDocument();
+  });
 });

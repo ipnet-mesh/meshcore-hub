@@ -20,7 +20,8 @@
     "tag": "Label",
     "channel": "Kanaal",
     "channels": "Kanalen",
-    "routes": "Routes"
+    "routes": "Routes",
+    "repeaters": "Repeaters"
   },
   "common": {
     "filter": "Filter",
@@ -271,7 +272,10 @@
       "snr_high": "SNR (hoogste)",
       "path_high": "Hops (meeste)",
       "receptions_high": "Ontvangsten (meeste)"
-    }
+    },
+    "filter_path_node": "Gepasseerd via",
+    "filter_path_node_help": "Eerste 1-3 bytes van de publieke sleutel van een repeater, als 2, 4 of 6 hexadecimale tekens",
+    "path_node_packets": "Pakketten via {{hash}} →"
   },
   "map": {
     "show_labels": "Toon labels",
@@ -284,7 +288,16 @@
     "gps_description": "Knooppunten worden op de kaart geplaatst op basis van GPS-coördinaten uit knooppuntrapporten of handmatige labels.",
     "owner": "Eigenaar:",
     "role": "Rol:",
-    "select_destination_node": "-- Selecteer bestemmingsknooppunt --"
+    "select_destination_node": "-- Selecteer bestemmingsknooppunt --",
+    "show_links": "Toon verbindingen",
+    "min_packets": "Min. pakketten",
+    "links_legend": "SNR van verbinding:",
+    "snr_strong": "0 dB of meer",
+    "snr_fair": "-10 tot 0 dB",
+    "snr_weak": "Lager dan -10 dB",
+    "snr_unknown": "Niet gemeten",
+    "links_dashed": "Gestreept: afgeleid uit afstand",
+    "links_hidden": "{{count}} verbindingen verborgen: niet eenduidig of zonder locatie"
   },
   "members": {
     "empty_state_description": "Nog geen leden.",
@@ -425,5 +438,37 @@
     "not_found": "Pagina niet gevonden",
     "server_error": "Interne serverfout",
     "unexpected": "Er is een onverwachte fout opgetreden"
+  },
+  "topology": {
+    "period": "Periode",
+    "days_short": "{{count}}d",
+    "repeaters_intro": "Repeaters gerangschikt op het aantal doorgegeven flood-pakketten, zoals gezien door waarnemers. Pad-hashes zijn kort, dus sommige passen bij meerdere knooppunten.",
+    "show_unknown": "Toon onbekende ({{count}})",
+    "relayed_total": "{{count}} doorgegeven pakketten waargenomen",
+    "match": "Overeenkomst",
+    "share": "Aandeel",
+    "share_help": "Aandeel van alle doorgegeven pakketten dat via deze repeater ging. Pakketten kunnen via meerdere repeaters gaan, dus samen is dit meer dan 100%.",
+    "per_day": "Per dag",
+    "candidates": "{{count}} mogelijke knooppunten",
+    "no_data": "Nog geen doorgegeven pakketten samengevat voor deze periode",
+    "relay_activity": "Doorgifte-activiteit",
+    "relay_summary": "{{packets}} pakketten doorgegeven in {{days}} dagen. Eerste hop voor {{first}}, direct gehoord door een waarnemer voor {{last}}.",
+    "shared_hashes": "Verkeer voor {{hashes}} telt hier niet mee omdat andere knooppunten dezelfde pad-hash delen.",
+    "hourly": "Per uur van de dag, UTC (laatste {{days}} dagen)",
+    "neighbour": "Buur",
+    "heard_from": "Gehoord van",
+    "heard_by": "Gehoord door",
+    "status": {
+      "unique": "Exact",
+      "inferred": "Afgeleid",
+      "ambiguous": "Niet eenduidig",
+      "unknown": "Onbekend"
+    },
+    "status_help": {
+      "unique": "Slechts één bekend knooppunt komt overeen",
+      "inferred": "Meerdere knooppunten komen overeen, maar slechts één ligt binnen radiobereik",
+      "ambiguous": "Meerdere knooppunten komen overeen en zijn niet te onderscheiden",
+      "unknown": "Geen bekend knooppunt komt overeen"
+    }
   }
 }

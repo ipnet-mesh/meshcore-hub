@@ -15,6 +15,8 @@ from meshcore_hub.api.channel_visibility import (
     resolve_user_role,
 )
 from meshcore_hub.api.dependencies import DbSession
+from meshcore_hub.collector.path_stats import travelled_path_clauses
+from meshcore_hub.collector.routes import _hex_prefix_end
 from meshcore_hub.common.models import Node, PacketPathHop, RawPacket
 from meshcore_hub.common.schemas.raw_packets import (
     GroupedPacketList,
@@ -55,6 +57,11 @@ def list_packet_groups(
     channel_idx: Optional[int] = Query(None, description="Filter by channel index"),
     path_hash_bytes: Optional[int] = Query(
         None, ge=1, le=3, description="Filter by path-hash byte width (1/2/3)"
+    ),
+    path_node: Optional[str] = Query(
+        None,
+        pattern=r"^([0-9A-Fa-f]{2}){1,3}$",
+        description="Filter to flood packets relayed by this path hash (1-3 bytes)",
     ),
     since: Optional[datetime] = Query(None, description="Start timestamp"),
     until: Optional[datetime] = Query(None, description="End timestamp"),
@@ -118,6 +125,31 @@ def list_packet_groups(
 
     if channel_idx is not None:
         group_query = group_query.where(RawPacket.channel_idx == channel_idx)
+
+    if path_node:
+        prefix = path_node.upper()
+        relayed = (
+            select(PacketPathHop.packet_hash)
+            .join(RawPacket, RawPacket.id == PacketPathHop.raw_packet_id)
+            .where(
+                PacketPathHop.node_hash >= prefix,
+                PacketPathHop.node_hash < _hex_prefix_end(prefix),
+                PacketPathHop.received_at >= since,
+                PacketPathHop.packet_hash.is_not(None),
+                *travelled_path_clauses(),
+            )
+        )
+        if until:
+            relayed = relayed.where(PacketPathHop.received_at <= until)
+        group_query = group_query.where(
+            RawPacket.packet_hash.in_(relayed.correlate(None)),
+            # Paths on channels the viewer cannot see are redacted; matching
+            # on them here would disclose which repeaters they crossed.
+            or_(
+                RawPacket.channel_idx.is_(None),
+                RawPacket.channel_idx.in_(visible_indices),
+            ),
+        )
 
     if until:
         group_query = group_query.where(RawPacket.received_at <= until)

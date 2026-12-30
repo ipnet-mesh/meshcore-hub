@@ -1770,3 +1770,51 @@ class TestRouteEvaluatorScheduler:
         sub._stop_route_evaluator_scheduler()
         assert sub._route_evaluator_thread is not None
         assert not sub._route_evaluator_thread.is_alive()
+
+
+class TestPathStatsScheduler:
+    """Tests for the packet path summary scheduler."""
+
+    @pytest.fixture
+    def mock_mqtt_client(self):
+        """Create a mock MQTT client."""
+        return MagicMock()
+
+    def test_first_sweep_runs_soon_then_at_interval(
+        self, mock_mqtt_client, db_manager, monkeypatch
+    ):
+        """The first sweep must not wait for a whole interval."""
+        import threading
+
+        monkeypatch.setenv("PATH_STATS_INTERVAL_SECONDS", "600")
+        slept = 0
+        sweeps: list[int] = []
+        done = threading.Event()
+
+        def fake_sleep(seconds):
+            nonlocal slept
+            slept += seconds
+
+        def fake_run(db, retention_days):
+            sweeps.append(slept)
+            if len(sweeps) == 2:
+                sub._running = False
+                done.set()
+            return 0
+
+        monkeypatch.setattr("meshcore_hub.collector.subscriber.time.sleep", fake_sleep)
+        monkeypatch.setattr(
+            "meshcore_hub.collector.path_stats.run_path_stats", fake_run
+        )
+        sub = Subscriber(mock_mqtt_client, db_manager, raw_packet_capture_enabled=True)
+        sub._running = True
+        sub._start_path_stats_scheduler()
+        assert done.wait(timeout=5.0)
+        sub._stop_path_stats_scheduler()
+        assert sweeps == [15, 615]
+
+    def test_disabled_without_packet_capture(self, mock_mqtt_client, db_manager):
+        """There is nothing to summarise when packets are not captured."""
+        sub = Subscriber(mock_mqtt_client, db_manager, raw_packet_capture_enabled=False)
+        sub._start_path_stats_scheduler()
+        assert sub._path_stats_thread is None

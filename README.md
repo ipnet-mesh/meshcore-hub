@@ -386,6 +386,7 @@ meshcore-hub/
 │   ├── maintenance.md       # Backup and restore procedures
 │   ├── observer.md          # Remote observers and PACKETCAPTURE_* reference
 │   ├── routes.md            # Route health monitoring
+│   ├── topology.md          # Repeater insights and map links
 │   ├── seeding.md           # Seed data format and import guide
 │   ├── upgrading.md         # Upgrade guide for breaking changes
 │   └── webhooks.md          # Webhook configuration reference
@@ -400,6 +401,7 @@ meshcore-hub/
 - [docs/deployment.md](docs/deployment.md) - Production setup, reverse proxy, multi-instance, API scaling, Redis
 - [docs/observer.md](docs/observer.md) - Remote packet-capture observers and `PACKETCAPTURE_*` reference
 - [docs/routes.md](docs/routes.md) - Route health monitoring and link status
+- [docs/topology.md](docs/topology.md) - Repeater insights and map links
 - [docs/maintenance.md](docs/maintenance.md) - Backup and restore procedures
 - [docs/database.md](docs/database.md) - Database (PostgreSQL) reference and upgrade path
 - [docs/upgrading.md](docs/upgrading.md) - Upgrade guide for breaking changes

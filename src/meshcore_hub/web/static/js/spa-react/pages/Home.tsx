@@ -24,6 +24,7 @@ import {
   IconPage,
   IconPackets,
   IconPath,
+  IconRepeater,
   IconSettings,
   IconSpreadingFactor,
   IconTxPower,
@@ -255,6 +256,13 @@ export function HomePage() {
       icon: IconPath,
       label: t("entities.routes"),
       colorVar: "--color-routes",
+    },
+    {
+      feature: "topology",
+      href: "/repeaters",
+      icon: IconRepeater,
+      label: t("entities.repeaters"),
+      colorVar: "--color-repeaters",
     },
     {
       feature: "channels",
