@@ -63,7 +63,8 @@ npm run test:frontend  # host: vitest unit + component tests
 
 - Charts: **react-chartjs-2** — typed config builders in `utils/charts.ts`, wrappers in
   `components/charts/Charts.tsx` (imports `chart.js/auto`).
-- Maps: **react-leaflet** (`MapPage.tsx`, `NodeDetail.tsx`); both `import "leaflet/dist/leaflet.css"`.
+- Maps: **react-leaflet** (`MapPage.tsx`, `NodeDetail.tsx`), clustered by
+  `components/MarkerClusterGroup.tsx` (**leaflet.markercluster** 2.x); both `import "leaflet/dist/leaflet.css"`.
   That CSS ships in the Vite bundle, which `spa.html` loads in `<head>` **before** `app.css` so
   the dark-mode map overrides win — don't reorder those `<link>`s.
 - QR codes: **react-qr-code**.

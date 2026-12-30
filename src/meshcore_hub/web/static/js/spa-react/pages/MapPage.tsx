@@ -3,15 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
-import MarkerClusterGroup from "react-leaflet-cluster";
-import "leaflet.markercluster";
-import "leaflet.markercluster/dist/MarkerCluster.css";
+import type { MarkerCluster } from "leaflet.markercluster";
 import {
   divIcon,
   latLngBounds,
   type DivIcon,
   type Map as LeafletMap,
-  type MarkerCluster,
 } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -29,6 +26,7 @@ import {
 } from "@/utils/mapMath";
 import { FilterToggle, OperatorSelect } from "@/components/FilterForm";
 import { ErrorAlert, Loading } from "@/components/Alerts";
+import { MarkerClusterGroup } from "@/components/MarkerClusterGroup";
 import { TopologyLayer } from "@/components/TopologyLayer";
 import { PageHeader } from "@/components/PageHeader";
 import {

@@ -13,13 +13,11 @@ vi.mock("react-leaflet", () => ({
   useMap: () => ({ fitBounds: () => {}, latLngToContainerPoint: () => ({ x: 0, y: 0 }) }),
 }));
 
-vi.mock("react-leaflet-cluster", () => ({
-  default: ({ children }: { children: ReactNode }) => (
+vi.mock("@/components/MarkerClusterGroup", () => ({
+  MarkerClusterGroup: ({ children }: { children: ReactNode }) => (
     <div data-testid="cluster-group">{children}</div>
   ),
 }));
-
-vi.mock("leaflet.markercluster", () => ({}));
 
 vi.mock("leaflet", () => ({
   canvas: () => ({}),
