@@ -25,6 +25,7 @@
     --color-messages: oklch(0.75 0.18 180);    /* teal */
     --color-channels: oklch(0.72 0.15 300);    /* purple */
     --color-routes: oklch(0.72 0.17 30);       /* orange-red */
+    --color-repeaters: oklch(0.75 0.15 110);   /* lime */
     --color-packets: oklch(0.72 0.17 145);     /* green */
     --color-map: oklch(0.8471 0.199 83.87);      /* yellow (matches btn-warning) */
     --color-members: oklch(0.72 0.17 50);      /* orange */
@@ -47,6 +48,7 @@
     --color-messages: oklch(0.55 0.18 180);
     --color-channels: oklch(0.55 0.15 300);
     --color-routes: oklch(0.55 0.17 30);
+    --color-repeaters: oklch(0.52 0.13 110);
     --color-packets: oklch(0.52 0.17 145);
     --color-map: oklch(0.58 0.16 45);
     --color-members: oklch(0.55 0.18 25);
@@ -112,6 +114,7 @@ html { scroll-padding-top: 5rem; }
 .nav-icon-adverts { color: var(--color-adverts); }
 .nav-icon-channels { color: var(--color-channels); }
 .nav-icon-routes { color: var(--color-routes); }
+.nav-icon-repeaters { color: var(--color-repeaters); }
 .nav-icon-messages { color: var(--color-messages); }
 .nav-icon-packets { color: var(--color-packets); }
 .nav-icon-map { color: var(--color-map); }
@@ -123,6 +126,7 @@ html { scroll-padding-top: 5rem; }
 .navbar .menu li:has(.nav-icon-adverts) { --nav-color: var(--color-adverts); }
 .navbar .menu li:has(.nav-icon-channels) { --nav-color: var(--color-channels); }
 .navbar .menu li:has(.nav-icon-routes) { --nav-color: var(--color-routes); }
+.navbar .menu li:has(.nav-icon-repeaters) { --nav-color: var(--color-repeaters); }
 .navbar .menu li:has(.nav-icon-messages) { --nav-color: var(--color-messages); }
 .navbar .menu li:has(.nav-icon-packets) { --nav-color: var(--color-packets); }
 .navbar .menu li:has(.nav-icon-map) { --nav-color: var(--color-map); }

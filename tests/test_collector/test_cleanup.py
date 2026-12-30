@@ -589,3 +589,36 @@ async def test_raw_packet_only_observer_keeps_flag(
         select(Node.is_observer).where(Node.id == node.id)
     )
     assert flag is True
+
+
+@pytest.mark.asyncio
+async def test_cleanup_path_stats_uses_own_retention(async_db_session: AsyncSession):
+    """Path summaries are pruned by their own window, and only when given one."""
+    from sqlalchemy import select
+
+    from meshcore_hub.common.models import PathLinkDaily
+
+    now = datetime.now(timezone.utc)
+    for age in (40, 100):
+        seen = now - timedelta(days=age)
+        async_db_session.add(
+            PathLinkDaily(
+                date=seen.date(),
+                from_hash="AA",
+                to_hash="BB",
+                packet_count=age,
+                last_seen=seen,
+                created_at=seen,
+            )
+        )
+    await async_db_session.commit()
+
+    stats = await cleanup_old_data(async_db_session, retention_days=30)
+    assert stats.path_stats_deleted == 0
+
+    stats = await cleanup_old_data(
+        async_db_session, retention_days=30, path_stats_retention_days=90
+    )
+    assert stats.path_stats_deleted == 1
+    remaining = await async_db_session.scalars(select(PathLinkDaily.packet_count))
+    assert remaining.all() == [40]

@@ -4,7 +4,7 @@
 # =============================================================================
 # Stage 1: Frontend - Build Tailwind CSS and vendor static assets
 # =============================================================================
-FROM node:24-slim AS frontend
+FROM node:26-slim AS frontend
 
 WORKDIR /app
 
@@ -35,7 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 # Copy project files
 WORKDIR /app

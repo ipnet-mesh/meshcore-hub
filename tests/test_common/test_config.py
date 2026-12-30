@@ -272,6 +272,14 @@ class TestWebSettings:
         )
         assert settings.features["dashboard"] is False
 
+    def test_features_topology_requires_packets(self) -> None:
+        """Topology is derived from captured packets, so follows that flag."""
+        assert WebSettings(_env_file=None).features["topology"] is True
+        settings = WebSettings(_env_file=None, feature_packets=False)
+        assert settings.features["topology"] is False
+        settings = WebSettings(_env_file=None, feature_topology=False)
+        assert settings.features["topology"] is False
+
     def test_features_map_auto_disables_without_nodes(self) -> None:
         """Map disables when nodes feature is off."""
         settings = WebSettings(

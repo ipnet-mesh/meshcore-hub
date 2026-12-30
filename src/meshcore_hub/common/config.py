@@ -369,6 +369,29 @@ class CollectorSettings(CommonSettings):
         ge=0,
     )
 
+    path_stats_interval_seconds: int = Field(
+        default=600,
+        description=(
+            "Cadence in seconds for summarising packet paths into the daily "
+            "relay/link tables behind repeater insights and the topology map. "
+            "0 disables the sweep."
+        ),
+        ge=0,
+    )
+    path_stats_retention_days: int = Field(
+        default=90,
+        description="Days to retain daily relay/link summaries",
+        ge=1,
+    )
+    path_link_max_km: float = Field(
+        default=150.0,
+        description=(
+            "Longest plausible radio link in km. Used to rule out candidate "
+            "nodes when a path hash matches more than one."
+        ),
+        gt=0,
+    )
+
     @property
     def effective_raw_packet_retention_days(self) -> int:
         """Resolve raw-packet retention, falling back to the global default."""
@@ -702,6 +725,10 @@ class WebSettings(CommonSettings):
     feature_routes: bool = Field(
         default=True, description="Enable the /routes page (route health monitoring)"
     )
+    feature_topology: bool = Field(
+        default=True,
+        description="Enable the /repeaters page, relay activity and map links",
+    )
     feature_feeds: bool = Field(
         default=True,
         description=(
@@ -723,6 +750,7 @@ class WebSettings(CommonSettings):
         Automatic dependencies:
         - Dashboard requires at least one of nodes/advertisements/messages.
         - Map requires nodes (map displays node locations).
+        - Topology requires packets (it is derived from captured paths).
         - Members requires OIDC to be enabled (honours OIDC_ENABLED).
         """
         has_dashboard_content = (
@@ -741,6 +769,7 @@ class WebSettings(CommonSettings):
             "radio_config": self.feature_radio_config,
             "spam": self.feature_spam_detection,
             "routes": self.feature_routes,
+            "topology": self.feature_topology and self.feature_packets,
             "feeds": self.feature_feeds,
         }
 

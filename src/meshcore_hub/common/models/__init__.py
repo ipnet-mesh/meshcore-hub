@@ -14,6 +14,11 @@ from meshcore_hub.common.models.user_profile_node import UserProfileNode
 from meshcore_hub.common.models.event_observer import EventObserver, add_event_observer
 from meshcore_hub.common.models.channel import Channel, ChannelVisibility
 from meshcore_hub.common.models.packet_path_hop import PacketPathHop
+from meshcore_hub.common.models.path_stats import (
+    ObserverLinkDaily,
+    PathHopDaily,
+    PathLinkDaily,
+)
 from meshcore_hub.common.models.route import Route, RouteVisibility
 from meshcore_hub.common.models.route_node import RouteNode
 from meshcore_hub.common.models.route_observer import RouteObserver
@@ -46,6 +51,9 @@ __all__ = [
     "Channel",
     "ChannelVisibility",
     "PacketPathHop",
+    "PathHopDaily",
+    "PathLinkDaily",
+    "ObserverLinkDaily",
     "Route",
     "RouteVisibility",
     "RouteNode",
