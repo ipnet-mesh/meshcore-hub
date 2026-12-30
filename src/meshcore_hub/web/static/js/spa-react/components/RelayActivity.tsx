@@ -30,6 +30,7 @@ export function RelayActivity({ publicKey }: { publicKey: string }) {
   if (error) return <ErrorAlert message={error.message} />;
   if (!data) return null;
   const { neighbours, shared_hashes: shared } = data;
+  const exact = data.hashes.length > 0;
   if (!data.packet_count && !neighbours.length && !shared.length) return null;
 
   return (
@@ -37,7 +38,7 @@ export function RelayActivity({ publicKey }: { publicKey: string }) {
       <div className="card-body">
         <div className="flex items-center justify-between gap-2">
           <h2 className="card-title">{t("topology.relay_activity")}</h2>
-          {data.hashes.length > 0 && (
+          {exact && (
             <Link
               to={`/packets?path_node=${data.hashes[0]}`}
               className="btn btn-sm btn-ghost"
@@ -59,9 +60,15 @@ export function RelayActivity({ publicKey }: { publicKey: string }) {
               {t("topology.relay_summary", {
                 packets: formatNumber(data.packet_count),
                 days: data.days,
-                first: formatPercent(data.first_hop_share),
-                last: formatPercent(data.last_hop_share),
+                inferred: formatPercent(
+                  data.inferred_count / data.packet_count,
+                ),
               })}
+              {exact &&
+                ` ${t("topology.hop_shares", {
+                  first: formatPercent(data.first_hop_share),
+                  last: formatPercent(data.last_hop_share),
+                })}`}
             </p>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div>
@@ -75,15 +82,17 @@ export function RelayActivity({ publicKey }: { publicKey: string }) {
                   backgroundColor={ChartColors.packetsFill}
                 />
               </div>
-              <div>
-                <h3 className="text-sm opacity-70">
-                  {t("topology.hourly", { days: data.hourly_days })}
-                </h3>
-                <HourlyBarChart
-                  counts={data.hourly}
-                  label={t("entities.packets")}
-                />
-              </div>
+              {exact && (
+                <div>
+                  <h3 className="text-sm opacity-70">
+                    {t("topology.hourly", { days: data.hourly_days })}
+                  </h3>
+                  <HourlyBarChart
+                    counts={data.hourly}
+                    label={t("entities.packets")}
+                  />
+                </div>
+              )}
             </div>
           </>
         )}

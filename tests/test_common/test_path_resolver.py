@@ -1,5 +1,7 @@
 """Tests for path hash resolution and location helpers."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from meshcore_hub.common.geo import distance_km, effective_location
@@ -10,9 +12,9 @@ NORWICH = (52.63, 1.30)  # ~64 km from Ipswich
 GLASGOW = (55.86, -4.25)
 
 
-def _node(prefix, adv_type="repeater", location=None):
+def _node(prefix, adv_type="repeater", location=None, last_seen=None):
     key = prefix.lower().ljust(64, "0")
-    return PathNode(id=key, public_key=key, adv_type=adv_type, location=location)
+    return PathNode(key, key, None, adv_type, location, last_seen)
 
 
 def _resolver(*nodes):
@@ -70,6 +72,80 @@ def test_unlocated_candidate_blocks_inference():
 
 def test_link_with_no_candidates_is_unknown():
     assert _link(_resolver(_node("AA")), "AA", "CC") == (PathStatus.UNKNOWN, None)
+
+
+OBSERVER = _node("EE", adv_type="companion", location=(52.0, 1.0))
+
+
+def _at(km_north):
+    """A point this far north of the observer."""
+    return (52.0 + km_north / 111.2, 1.0)
+
+
+def test_path_infers_shared_hashes_from_neighbouring_hops():
+    near, mid = _node("AA11", location=_at(20)), _node("BB11", location=_at(40))
+    resolver = _resolver(
+        near, _node("AA22", location=_at(400)), mid, _node("BB22", location=_at(-300))
+    )
+    assert resolver.resolve_path(["BB", "AA"], OBSERVER) == [
+        (PathStatus.INFERRED, mid),
+        (PathStatus.INFERRED, near),
+    ]
+
+
+def test_path_keeps_near_ties_ambiguous():
+    resolver = _resolver(
+        _node("AA11", location=_at(20)), _node("AA22", location=_at(-25))
+    )
+    assert resolver.resolve_path(["AA"], OBSERVER) == [(PathStatus.AMBIGUOUS, None)]
+
+
+def test_path_without_an_anchor_is_not_inferred():
+    resolver = _resolver(
+        _node("AA11", location=_at(20)), _node("AA22", location=_at(400))
+    )
+    assert resolver.resolve_path(["AA"]) == [(PathStatus.AMBIGUOUS, None)]
+    unlocated = _node("EE", adv_type="companion")
+    assert resolver.resolve_path(["AA"], unlocated)[0][1] is None
+
+
+def test_unknown_hop_breaks_the_chain_until_another_anchor():
+    near, far = _node("AA11", location=_at(20)), _node("AA22", location=_at(400))
+    exact = _node("BB", location=_at(30))
+    resolver = _resolver(near, far, exact)
+    assert resolver.resolve_path(["AA", "CC"], OBSERVER) == [
+        (PathStatus.AMBIGUOUS, None),
+        (PathStatus.UNKNOWN, None),
+    ]
+    assert resolver.resolve_path(["AA", "BB", "CC"], OBSERVER) == [
+        (PathStatus.INFERRED, near),
+        (PathStatus.UNIQUE, exact),
+        (PathStatus.UNKNOWN, None),
+    ]
+
+
+def test_path_never_infers_beyond_radio_range():
+    # Only one candidate has a location, but it is out of reach.
+    resolver = _resolver(_node("AA11", location=_at(400)), _node("AA22"))
+    assert resolver.resolve_path(["AA"], OBSERVER) == [(PathStatus.AMBIGUOUS, None)]
+
+
+def test_path_skips_inactive_candidates():
+    now = datetime(2026, 7, 12, tzinfo=timezone.utc)
+    active = _node("AA11", location=_at(20), last_seen=now)
+    stale = _node("AA22", location=_at(18), last_seen=now - timedelta(days=9))
+    never_heard = _node("AA33", location=_at(22))
+    resolver = PathResolver(
+        [active, stale, never_heard], 150, active_since=now - timedelta(days=7)
+    )
+    assert resolver.resolve_path(["AA"], OBSERVER) == [(PathStatus.INFERRED, active)]
+
+
+def test_inactive_node_still_matches_exactly():
+    now = datetime(2026, 7, 12, tzinfo=timezone.utc)
+    node = _node("AA")
+    resolver = PathResolver([node], 150, active_since=now)
+    assert resolver.resolve_path(["AA"]) == [(PathStatus.UNIQUE, node)]
 
 
 @pytest.mark.parametrize(

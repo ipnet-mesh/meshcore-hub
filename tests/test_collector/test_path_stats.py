@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from meshcore_hub.collector.path_stats import run_path_stats
 from meshcore_hub.common.models import (
@@ -12,6 +12,7 @@ from meshcore_hub.common.models import (
     PacketPathHop,
     PathHopDaily,
     PathLinkDaily,
+    PathNodeDaily,
     RawPacket,
 )
 from meshcore_hub.common.models.path_stats import TOTAL_HASH
@@ -146,3 +147,91 @@ def test_partly_purged_day_is_skipped(db_manager):
     _receive(db_manager, "p1", ["AA"], ts=_NOW - timedelta(days=2) + timedelta(hours=1))
     run_path_stats(db_manager, 2, now=_NOW)
     assert _hops(db_manager, _TODAY - timedelta(days=2)) == {}
+
+
+@pytest.fixture
+def relays(db_manager):
+    """Two repeaters sharing hash AA, one near the observer and one far away."""
+    with db_manager.session_scope() as session:
+        observer = Node(public_key="ee" * 32, lat=52.0, lon=1.0)
+        near = Node(
+            public_key="aa11" * 16,
+            adv_type="repeater",
+            lat=52.1,
+            lon=1.0,
+            last_seen=_NOW,
+        )
+        far = Node(
+            public_key="aa22" * 16,
+            adv_type="repeater",
+            lat=57.0,
+            lon=-4.0,
+            last_seen=_NOW,
+        )
+        session.add_all([observer, near, far])
+        session.flush()
+        return {"observer": observer.id, "near": near.id, "far": far.id}
+
+
+def _credits(db):
+    with db.session_scope() as session:
+        return {
+            r.node_id: (r.packet_count, r.inferred_count)
+            for r in session.scalars(select(PathNodeDaily))
+        }
+
+
+def _unmatched(db):
+    with db.session_scope() as session:
+        return {
+            r.node_hash: r.unmatched_count
+            for r in session.scalars(select(PathHopDaily))
+        }
+
+
+def test_credits_nodes_once_per_packet(db_manager, relays):
+    seen = {"observer": relays["observer"]}
+    _receive(db_manager, "inferred", ["AA"], **seen)
+    _receive(db_manager, "inferred", ["AA"], **seen)
+    # Heard both ways: the exact match wins.
+    _receive(db_manager, "both", ["AA"], **seen)
+    _receive(db_manager, "both", ["AA11"], **seen)
+    _receive(db_manager, "both", ["AA"], **seen)
+    run_path_stats(db_manager, 2, now=_NOW)
+    assert _credits(db_manager) == {relays["near"]: (2, 1)}
+    assert _unmatched(db_manager) == {TOTAL_HASH: 0, "AA": 0, "AA11": 0}
+
+
+def test_counts_unmatched_packets(db_manager, relays):
+    _receive(db_manager, "p1", ["AA"])
+    _receive(db_manager, "p1", ["AA"])
+    _receive(db_manager, "p2", ["AA22"])
+    run_path_stats(db_manager, 2, now=_NOW)
+    assert _credits(db_manager) == {relays["far"]: (1, 0)}
+    assert _unmatched(db_manager) == {TOTAL_HASH: 1, "AA": 1, "AA22": 0}
+
+
+def test_days_without_node_credits_are_redone(db_manager, relays):
+    yesterday = _NOW - timedelta(days=1)
+    _receive(db_manager, "p1", ["AA11"], ts=yesterday)
+    run_path_stats(db_manager, 2, now=_NOW)
+    with db_manager.session_scope() as session:
+        session.execute(delete(PathNodeDaily))
+    run_path_stats(db_manager, 2, now=_NOW)
+    assert _credits(db_manager) == {}  # Already final, so left alone.
+
+    with db_manager.session_scope() as session:
+        session.execute(update(PathHopDaily).values(unmatched_count=None))
+    run_path_stats(db_manager, 2, now=_NOW)
+    assert _credits(db_manager) == {relays["near"]: (1, 0)}
+
+
+def test_resweep_notices_a_changed_repeater(db_manager, relays):
+    _receive(db_manager, "p1", ["AA"], observer=relays["observer"])
+    run_path_stats(db_manager, 2, now=_NOW)
+    assert _credits(db_manager) == {relays["near"]: (1, 1)}
+    with db_manager.session_scope() as session:
+        near, far = (session.get(Node, relays[k]) for k in ("near", "far"))
+        near.lat, near.lon, far.lat, far.lon = far.lat, far.lon, near.lat, near.lon
+    run_path_stats(db_manager, 2, now=_NOW)
+    assert _credits(db_manager) == {relays["far"]: (1, 1)}

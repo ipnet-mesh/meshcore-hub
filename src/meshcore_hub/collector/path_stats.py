@@ -7,22 +7,29 @@ of those are excluded.
 """
 
 import logging
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Hashable, Sequence
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any
+from typing import Any, Optional
 
-from sqlalchemy import ColumnElement, delete, func, insert, or_, select
+from sqlalchemy import ColumnElement, delete, func, insert, literal, or_, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import Session
 
 from meshcore_hub.common.database import DatabaseManager
 from meshcore_hub.common.models import (
+    Node,
     ObserverLinkDaily,
     PacketPathHop,
     PathHopDaily,
     PathLinkDaily,
+    PathNodeDaily,
     RawPacket,
 )
 from meshcore_hub.common.models.path_stats import TOTAL_HASH
+from meshcore_hub.common.path_nodes import load_resolver
+from meshcore_hub.common.path_resolver import Hop, PathNode, PathResolver, PathStatus
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +40,9 @@ _PAYLOAD_TYPE_TRACE = 9
 # A completed day is final once summarised at least this long after midnight,
 # leaving time for in-flight packets to get their event_hash backfilled.
 _FINALISE_GRACE = timedelta(minutes=5)
+
+# Repeaters silent for this long before a day are not inferred on it.
+_ACTIVE_WINDOW = timedelta(days=7)
 
 
 def travelled_path_clauses() -> tuple[ColumnElement[bool], ...]:
@@ -57,6 +67,102 @@ def packet_identity() -> ColumnElement[str]:
 
 def _day_start(day: date) -> datetime:
     return datetime.combine(day, time.min, tzinfo=timezone.utc)
+
+
+class _PathCache:
+    """Paths already resolved for the day last summarised.
+
+    Today is summarised every few minutes and most of its paths have been seen
+    before. Everything is dropped when the day or any known repeater changes.
+    """
+
+    def __init__(self) -> None:
+        self._fingerprint: Hashable = None
+        self._hops: dict[Hashable, list[Hop]] = {}
+
+    def use(self, resolver: PathResolver) -> None:
+        fingerprint = resolver.fingerprint()
+        if fingerprint != self._fingerprint:
+            self._fingerprint = fingerprint
+            self._hops = {}
+
+    def resolve(
+        self, resolver: PathResolver, path: str, observer: Optional[PathNode]
+    ) -> list[Hop]:
+        key = (path, observer and (observer.public_key, observer.location))
+        hops = self._hops.get(key)
+        if hops is None:
+            hops = self._hops[key] = resolver.resolve_path(path.split(" "), observer)
+        return hops
+
+
+_path_cache = _PathCache()
+
+
+@dataclass
+class _NodeTraffic:
+    """Packets credited to one node; the value is whether it was inferred."""
+
+    last_seen: datetime
+    packets: dict[int, bool] = field(default_factory=dict)
+
+
+def _credit_nodes(
+    session: Session, day: date
+) -> tuple[dict[str, _NodeTraffic], dict[str, set[int]]]:
+    """Match every hop of *day* to a node, using whole paths.
+
+    Returns traffic per node id, and unmatched packets per hash with their
+    union under ``TOTAL_HASH``.
+    """
+    start = _day_start(day)
+    resolver = load_resolver(session, active_since=start - _ACTIVE_WINDOW)
+    _path_cache.use(resolver)
+    observers: dict[Optional[str], Optional[PathNode]] = {
+        row.id: resolver.by_public_key(row.public_key)
+        for row in session.execute(select(Node.id, Node.public_key))
+    }
+    receptions = session.execute(
+        select(
+            func.max(PacketPathHop.observer_node_id).label("observer"),
+            func.max(packet_identity()).label("identity"),
+            func.max(PacketPathHop.received_at).label("received_at"),
+            func.string_agg(
+                PacketPathHop.node_hash,
+                aggregate_order_by(literal(" "), PacketPathHop.position),
+            ).label("path"),
+        )
+        .join(RawPacket, RawPacket.id == PacketPathHop.raw_packet_id)
+        .where(
+            PacketPathHop.received_at >= start,
+            PacketPathHop.received_at < start + timedelta(days=1),
+            *travelled_path_clauses(),
+        )
+        .group_by(PacketPathHop.raw_packet_id),
+        execution_options={"yield_per": 5000},
+    )
+
+    identities: dict[str, int] = {}
+    traffic: dict[str, _NodeTraffic] = {}
+    unmatched: dict[str, set[int]] = defaultdict(set)
+    for observer_id, identity, received_at, path in receptions:
+        packet = identities.setdefault(identity, len(identities))
+        hops = _path_cache.resolve(resolver, path, observers.get(observer_id))
+        for node_hash, (status, node) in zip(path.split(" "), hops):
+            if status is PathStatus.AMBIGUOUS:
+                unmatched[node_hash].add(packet)
+                unmatched[TOTAL_HASH].add(packet)
+            if node is None:
+                continue
+            entry = traffic.get(node.id)
+            if entry is None:
+                entry = traffic[node.id] = _NodeTraffic(received_at)
+            entry.last_seen = max(entry.last_seen, received_at)
+            # An exact match in any reception outranks an inferred one.
+            entry.packets[packet] = (
+                entry.packets.get(packet, True) and status is PathStatus.INFERRED
+            )
+    return traffic, unmatched
 
 
 def summarise_day(session: Session, day: date, now: datetime) -> int:
@@ -116,6 +222,18 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
             select(c.node_hash, *counts).group_by(c.node_hash)
         ).mappings()
     ]
+    traffic, unmatched = _credit_nodes(session, day)
+    for hop_row in hop_rows:
+        hop_row["unmatched_count"] = len(unmatched.get(hop_row["node_hash"], ()))
+    node_rows: list[dict[str, Any]] = [
+        {
+            "node_id": node_id,
+            "packet_count": len(entry.packets),
+            "inferred_count": sum(entry.packets.values()),
+            "last_seen": entry.last_seen,
+        }
+        for node_id, entry in traffic.items()
+    ]
     link_rows = [
         dict(row)
         for row in session.execute(
@@ -147,6 +265,7 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
 
     tables: Sequence[tuple[Any, list[dict[str, Any]]]] = (
         (PathHopDaily, hop_rows),
+        (PathNodeDaily, node_rows),
         (PathLinkDaily, link_rows),
         (ObserverLinkDaily, observer_rows),
     )
@@ -157,7 +276,7 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
                 insert(model),
                 [{**row, "date": day, "created_at": now} for row in rows],
             )
-    return len(hop_rows) + len(link_rows) + len(observer_rows)
+    return sum(len(rows) for _, rows in tables)
 
 
 def _days_to_summarise(
@@ -168,7 +287,8 @@ def _days_to_summarise(
         row.date: row.created_at
         for row in session.execute(
             select(PathHopDaily.date, PathHopDaily.created_at).where(
-                PathHopDaily.node_hash == TOTAL_HASH
+                PathHopDaily.node_hash == TOTAL_HASH,
+                PathHopDaily.unmatched_count.is_not(None),
             )
         )
     }

@@ -31,11 +31,47 @@ import {
 const PERIODS = [1, 7, 30];
 const DEFAULT_DAYS = 7;
 
+/** Filter checkbox that also lists hashes not matched to one repeater. */
+function HashToggle({
+  status,
+  checked,
+  count,
+}: {
+  status: "ambiguous" | "unknown";
+  checked: boolean;
+  count?: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <FilterField label={t(`topology.status.${status}`)}>
+      <label
+        className="label cursor-pointer justify-start gap-2 py-1"
+        title={t(`topology.status_help.${status}`)}
+      >
+        <input
+          type="checkbox"
+          name={`include_${status}`}
+          value="true"
+          key={String(checked)}
+          className="checkbox checkbox-sm"
+          data-testid={`show-${status}`}
+          defaultChecked={checked}
+          onChange={autoSubmit}
+        />
+        <span className="text-sm">
+          {t(`topology.show_${status}`, { count: formatNumber(count ?? 0) })}
+        </span>
+      </label>
+    </FilterField>
+  );
+}
+
 function RepeaterIdentity({ entry }: { entry: RepeaterStats }) {
   const { t } = useTranslation();
   const hashes = (
     <span className="font-mono text-xs opacity-70">
-      {entry.hashes.join(", ")}
+      {entry.hashes.join(", ") ||
+        entry.node?.public_key.slice(0, 6).toUpperCase()}
     </span>
   );
   if (entry.node) {
@@ -84,17 +120,24 @@ export function Repeaters() {
 
   const requestedDays = Number(searchParams.get("days"));
   const days = PERIODS.includes(requestedDays) ? requestedDays : DEFAULT_DAYS;
+  const includeAmbiguous = searchParams.get("include_ambiguous") === "true";
   const includeUnknown = searchParams.get("include_unknown") === "true";
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
   const offset = (page - 1) * limit;
 
   const [filterOpen, setFilterOpen] = useState(
-    days !== DEFAULT_DAYS || includeUnknown,
+    days !== DEFAULT_DAYS || includeAmbiguous || includeUnknown,
   );
   const autoRefresh = useAutoRefresh();
 
-  const params = { days, include_unknown: includeUnknown, limit, offset };
+  const params = {
+    days,
+    include_ambiguous: includeAmbiguous,
+    include_unknown: includeUnknown,
+    limit,
+    offset,
+  };
   const { data, error } = useQuery({
     queryKey: qk.topology.repeaters(params),
     queryFn: ({ signal }) =>
@@ -135,28 +178,16 @@ export function Repeaters() {
                 }))}
               />
             </FilterField>
-            <FilterField label={t("topology.status.unknown")}>
-              <label
-                className="label cursor-pointer justify-start gap-2 py-1"
-                title={t("topology.status_help.unknown")}
-              >
-                <input
-                  type="checkbox"
-                  name="include_unknown"
-                  value="true"
-                  key={`include_unknown-${includeUnknown}`}
-                  className="checkbox checkbox-sm"
-                  data-testid="show-unknown"
-                  defaultChecked={includeUnknown}
-                  onChange={autoSubmit}
-                />
-                <span className="text-sm">
-                  {t("topology.show_unknown", {
-                    count: formatNumber(data?.unknown_count ?? 0),
-                  })}
-                </span>
-              </label>
-            </FilterField>
+            <HashToggle
+              status="ambiguous"
+              checked={includeAmbiguous}
+              count={data?.ambiguous_count}
+            />
+            <HashToggle
+              status="unknown"
+              checked={includeUnknown}
+              count={data?.unknown_count}
+            />
           </FilterForm>
         </div>
       )}
@@ -171,6 +202,10 @@ export function Repeaters() {
             {t("topology.relayed_total", {
               count: formatNumber(data.total_packets),
             })}
+            {data.unmatched_packets > 0 &&
+              ` ${t("topology.unmatched_total", {
+                count: formatNumber(data.unmatched_packets),
+              })}`}
           </p>
           <div className="overflow-x-auto surface">
             <table className="table">
@@ -205,15 +240,29 @@ export function Repeaters() {
                         <RepeaterIdentity entry={entry} />
                       </td>
                       <td>
-                        <PathStatusBadge status={entry.status} />
+                        <PathStatusBadge
+                          status={entry.status}
+                          detail={
+                            entry.status === "inferred"
+                              ? formatPercent(
+                                  entry.inferred_count / entry.packet_count,
+                                )
+                              : undefined
+                          }
+                        />
                       </td>
                       <td className="text-right">
-                        <Link
-                          to={`/packets?path_node=${entry.hashes[0]}`}
-                          className="link link-hover"
-                        >
-                          {formatNumber(entry.packet_count)}
-                        </Link>
+                        {/* A shared hash would list other repeaters' packets. */}
+                        {entry.hashes.length > 0 ? (
+                          <Link
+                            to={`/packets?path_node=${entry.hashes[0]}`}
+                            className="link link-hover"
+                          >
+                            {formatNumber(entry.packet_count)}
+                          </Link>
+                        ) : (
+                          formatNumber(entry.packet_count)
+                        )}
                       </td>
                       <td className="text-right">
                         {formatPercent(entry.share)}
@@ -237,6 +286,7 @@ export function Repeaters() {
             basePath="/repeaters"
             params={{
               days: String(days),
+              include_ambiguous: includeAmbiguous ? "true" : "",
               include_unknown: includeUnknown ? "true" : "",
               limit: String(limit),
             }}

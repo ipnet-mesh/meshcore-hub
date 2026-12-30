@@ -18,6 +18,7 @@ from meshcore_hub.common.models.path_stats import (
     ObserverLinkDaily,
     PathHopDaily,
     PathLinkDaily,
+    PathNodeDaily,
 )
 from meshcore_hub.common.models.route import Route, RouteVisibility
 from meshcore_hub.common.models.route_node import RouteNode
@@ -53,6 +54,7 @@ __all__ = [
     "PacketPathHop",
     "PathHopDaily",
     "PathLinkDaily",
+    "PathNodeDaily",
     "ObserverLinkDaily",
     "Route",
     "RouteVisibility",

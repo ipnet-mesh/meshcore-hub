@@ -20,6 +20,7 @@ from meshcore_hub.common.models import (
     ObserverLinkDaily,
     PathHopDaily,
     PathLinkDaily,
+    PathNodeDaily,
     RawPacket,
     Telemetry,
     TracePath,
@@ -141,7 +142,7 @@ async def cleanup_old_data(
         path_stats_cutoff = datetime.now(timezone.utc) - timedelta(
             days=path_stats_retention_days
         )
-        for model in (PathHopDaily, PathLinkDaily, ObserverLinkDaily):
+        for model in (PathHopDaily, PathNodeDaily, PathLinkDaily, ObserverLinkDaily):
             stats.path_stats_deleted += await _cleanup_table(
                 db, model, path_stats_cutoff, model.__tablename__, dry_run
             )
