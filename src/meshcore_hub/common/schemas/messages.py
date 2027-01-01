@@ -47,6 +47,10 @@ class MessageRead(BaseModel):
     sender_tag_name: Optional[str] = Field(
         default=None, description="Sender's name from node tags"
     )
+    sender_public_key: Optional[str] = Field(
+        default=None,
+        description="Sender's full public key, when exactly one known node matches",
+    )
     channel_idx: Optional[int] = Field(default=None, description="Channel index")
     text: str = Field(..., description="Message content")
     path_len: Optional[int] = Field(default=None, description="Number of hops")
@@ -250,6 +254,9 @@ class RecentAdvertisement(BaseModel):
     observed_by: Optional[str] = Field(
         default=None, description="Observing interface node public key"
     )
+    packet_hash: Optional[str] = Field(
+        default=None, description="Wire packet hash, links to raw packets"
+    )
 
 
 class ChannelMessage(BaseModel):
@@ -264,6 +271,9 @@ class ChannelMessage(BaseModel):
         default=None, description="Sender public key prefix"
     )
     received_at: datetime = Field(..., description="When received")
+    packet_hash: Optional[str] = Field(
+        default=None, description="Wire packet hash, links to raw packets"
+    )
 
 
 class DashboardStats(BaseModel):

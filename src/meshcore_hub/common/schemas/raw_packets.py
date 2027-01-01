@@ -6,6 +6,52 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 
+class RelatedNode(BaseModel):
+    """A node linked from a packet."""
+
+    public_key: str
+    name: Optional[str] = Field(default=None, description="Name tag or node name")
+    adv_type: Optional[str] = None
+
+
+class RelatedMessage(BaseModel):
+    """The message a packet carried."""
+
+    message_type: str
+    channel_idx: Optional[int] = None
+    text: str
+    sender_name: Optional[str] = None
+
+
+class RelatedAdvertisement(BaseModel):
+    """The advertisement a packet carried."""
+
+    public_key: str
+    name: Optional[str] = None
+
+
+class RelatedRoute(BaseModel):
+    """A monitored route that recently matched a packet."""
+
+    id: str
+    from_label: str
+    to_label: str
+
+
+class RelatedEntities(BaseModel):
+    """What a packet links to, limited to what the viewer may see."""
+
+    source_node: Optional[RelatedNode] = Field(
+        default=None, description="Sender, when exactly one known node matches"
+    )
+    message: Optional[RelatedMessage] = None
+    advertisement: Optional[RelatedAdvertisement] = None
+    routes: list[RelatedRoute] = Field(
+        default_factory=list,
+        description="Routes with this packet among their recent matches",
+    )
+
+
 class RawPacketRead(BaseModel):
     """Schema for reading a raw packet.
 
@@ -53,6 +99,10 @@ class RawPacketRead(BaseModel):
     )
     received_at: datetime = Field(..., description="When received")
     created_at: datetime = Field(..., description="Record creation timestamp")
+    related: Optional[RelatedEntities] = Field(
+        default=None,
+        description="Linked entities (detail only; null when redacted)",
+    )
 
     class Config:
         from_attributes = True
@@ -120,6 +170,10 @@ class GroupedPacketRead(BaseModel):
     )
     decoded: Optional[dict[str, Any]] = Field(
         default=None, description="Representative decoded JSON (null for list view)"
+    )
+    related: Optional[RelatedEntities] = Field(
+        default=None,
+        description="Linked entities (detail only; null when redacted)",
     )
 
 

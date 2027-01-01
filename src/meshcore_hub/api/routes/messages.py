@@ -20,6 +20,7 @@ from meshcore_hub.api.observer_utils import (
     observed_by_filter_clause,
     resolve_sender_names,
 )
+from meshcore_hub.api.related import resolve_sender_keys, sender_prefix_clause
 from meshcore_hub.common.models import Message, Node
 from meshcore_hub.common.schemas.messages import MessageList, MessageRead
 
@@ -51,6 +52,9 @@ def list_messages(
     request: Request,
     message_type: Optional[str] = Query(None, description="Filter by message type"),
     pubkey_prefix: Optional[str] = Query(None, description="Filter by sender prefix"),
+    packet_hash: Optional[str] = Query(
+        None, description="Filter by exact wire packet hash"
+    ),
     channel_idx: Optional[int] = Query(None, description="Filter by channel"),
     observed_by: Optional[list[str]] = Query(
         None, description="Filter by receiver node public keys"
@@ -82,12 +86,10 @@ def list_messages(
         query = query.where(Message.message_type == message_type)
 
     if pubkey_prefix:
-        # Stored as the first 12 characters, in uppercase by the collector.
-        # Matching both cases exactly keeps the index usable.
-        prefix = pubkey_prefix[:12]
-        query = query.where(
-            Message.pubkey_prefix.in_({prefix, prefix.upper(), prefix.lower()})
-        )
+        query = query.where(sender_prefix_clause(Message.pubkey_prefix, pubkey_prefix))
+
+    if packet_hash:
+        query = query.where(Message.packet_hash == packet_hash)
 
     if channel_idx is not None:
         query = query.where(Message.channel_idx == channel_idx)
@@ -170,6 +172,7 @@ def list_messages(
     # Look up sender names and tag names for senders with pubkey_prefix
     pubkey_prefixes = [r[0].pubkey_prefix for r in results if r[0].pubkey_prefix]
     sender_names, sender_tag_names = resolve_sender_names(session, pubkey_prefixes)
+    sender_keys = resolve_sender_keys(session, pubkey_prefixes)
 
     # Collect receiver node IDs to fetch tags
     observer_ids = set()
@@ -215,6 +218,9 @@ def list_messages(
             ),
             "sender_tag_name": (
                 sender_tag_names.get(m.pubkey_prefix) if m.pubkey_prefix else None
+            ),
+            "sender_public_key": (
+                sender_keys.get(m.pubkey_prefix) if m.pubkey_prefix else None
             ),
             "channel_idx": m.channel_idx,
             "text": m.text,
@@ -278,12 +284,16 @@ def get_message(
         )
         observers = observers_by_hash.get(message.event_hash, [])
 
+    prefix = message.pubkey_prefix
+    sender_keys = resolve_sender_keys(session, [prefix] if prefix else [])
+
     data = {
         "id": message.id,
         "observer_node_id": message.observer_node_id,
         "observed_by": observer_pk,
         "message_type": message.message_type,
-        "pubkey_prefix": message.pubkey_prefix,
+        "pubkey_prefix": prefix,
+        "sender_public_key": sender_keys.get(prefix) if prefix else None,
         "channel_idx": message.channel_idx,
         "text": message.text,
         "path_len": message.path_len,
