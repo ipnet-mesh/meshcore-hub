@@ -6,6 +6,7 @@ import {
   IconAdvertisements,
   IconChannel,
   IconDashboard,
+  IconGlobe,
   IconMap,
   IconMembers,
   IconMessages,
@@ -13,7 +14,9 @@ import {
   IconPackets,
   IconPage,
   IconPath,
+  IconPulse,
   IconRepeater,
+  IconSmile,
 } from "@/components/icons";
 
 export interface NavItem {
@@ -23,7 +26,7 @@ export interface NavItem {
 }
 
 /** A link, or a titled group of links. */
-export type NavEntry = NavItem | { label: string; items: NavItem[] };
+export type NavEntry = NavItem | { label: string; icon: ReactNode; items: NavItem[] };
 
 /** The main menu, without pages that are turned off. */
 export function useNavEntries(): NavEntry[] {
@@ -54,6 +57,7 @@ export function useNavEntries(): NavEntry[] {
   const groups = [
     {
       label: t("nav.network"),
+      icon: <IconGlobe className="h-4 w-4" />,
       items: [
         ...page("nodes", "/nodes", t("entities.nodes"), IconNodes, "nodes"),
         ...page("topology", "/repeaters", t("entities.repeaters"), IconRepeater, "repeaters"),
@@ -62,6 +66,7 @@ export function useNavEntries(): NavEntry[] {
     },
     {
       label: t("nav.activity"),
+      icon: <IconPulse className="h-4 w-4" />,
       items: [
         ...page("advertisements", "/advertisements", t("entities.advertisements"), IconAdvertisements, "adverts"),
         ...page("messages", "/messages", t("entities.messages"), IconMessages, "messages"),
@@ -71,6 +76,7 @@ export function useNavEntries(): NavEntry[] {
     },
     {
       label: t("nav.community"),
+      icon: <IconSmile className="h-4 w-4" />,
       items: [
         ...page("members", "/members", t("entities.members"), IconMembers, "members"),
         ...customPages,
