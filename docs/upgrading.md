@@ -2,6 +2,15 @@
 
 This guide covers upgrading from a previous MeshCore Hub release to the current version. Check the relevant version section below before upgrading.
 
+## v0.22.1
+
+Fixes for the repeater statistics added in v0.22.0. There are no migrations or settings to change.
+
+- **Missing days:** a day could fail to save with a foreign key error if the collector's node cleanup removed an inactive node at the same time, leaving the Repeaters page empty.
+- **Slow passes:** each pass recounted the whole of today, which took several minutes on a busy mesh. It now adds only new packets, and recounts each day once after it ends. Today's figures are therefore about two minutes behind, and a repeater that is added or moved is matched from then on, with the rest of that day corrected overnight.
+
+The first pass after upgrading from v0.21.0 or earlier still counts every raw packet held, so it can take several minutes per day.
+
 ## v0.22.0
 
 ### Repeater insights and map links
@@ -13,7 +22,7 @@ On by default and non-breaking. A new **Repeaters** page ranks repeaters by traf
 - If you ran a build from before the observer filter was added, the existing ranking history is kept, but filtered rankings start from the raw packets still held.
 - Set `FEATURE_TOPOLOGY=false` to hide the UI and `PATH_STATS_INTERVAL_SECONDS=0` to stop the collector work.
 - Other new variables: `PATH_STATS_RETENTION_DAYS` (90) and `PATH_LINK_MAX_KM` (150).
-- The statistics use extra disk space: about 10 MB a day on a mesh with around 110,000 packet receptions a day, or roughly 1 GB at the default retention.
+- The statistics use extra disk space, depending on traffic and how many observers hear each packet: about 10 MB a day at 110,000 packet receptions a day, and 50 MB at 220,000 (roughly 1 GB and 4 GB at the default retention). Lower `PATH_STATS_RETENTION_DAYS` to use less.
 
 ### Observer filters use observer names
 

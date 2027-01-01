@@ -21,9 +21,11 @@ from meshcore_hub.common.models.path_stats import TOTAL_HASH
 
 _NOW = datetime(2026, 7, 12, 12, 0, tzinfo=timezone.utc)
 _TODAY = date(2026, 7, 12)
+# Old enough for a pass at _NOW to count it.
+_SETTLED = _NOW - timedelta(minutes=5)
 
 
-def _receive(db, packet_hash, path, *, ts=_NOW, observer=None, **raw):
+def _receive(db, packet_hash, path, *, ts=_SETTLED, observer=None, **raw):
     raw = {"route_type": "flood", **raw}
     with db.session_scope() as session:
         packet = RawPacket(
@@ -118,14 +120,53 @@ def test_repeated_hash_is_not_a_link(db_manager):
     assert _links(db_manager) == {("AA", "BB"): 1}
 
 
-def test_rerun_is_idempotent_and_picks_up_new_packets(db_manager):
-    _receive(db_manager, "p1", ["AA"])
+def test_rerun_adds_only_new_packets(db_manager, observer):
+    later = _NOW + timedelta(minutes=10)
+    _receive(db_manager, "p1", ["AA", "BB"], observer=observer, snr=4.0)
     run_path_stats(db_manager, 2, now=_NOW)
     run_path_stats(db_manager, 2, now=_NOW)
-    assert _hops(db_manager)["AA"][0] == 1
-    _receive(db_manager, "p2", ["AA"])
+    assert _hops(db_manager)["AA"] == (1, 1, 1, 0)
+
+    _receive(db_manager, "p2", ["AA", "BB"], observer=observer, snr=10.0, ts=_NOW)
+    _receive(db_manager, "p3", ["CC"], ts=_NOW)
+    run_path_stats(db_manager, 2, now=later)
+    run_path_stats(db_manager, 2, now=later)
+    hops = _hops(db_manager)
+    assert hops["AA"] == (2, 2, 2, 0)
+    assert hops["CC"] == (1, 1, 1, 1)
+    assert hops[TOTAL_HASH] == (3, 3, 3, 3)
+    assert _links(db_manager) == {("AA", "BB"): 2}
+    with db_manager.session_scope() as session:
+        link = session.scalars(select(ObserverLinkDaily)).one()
+        assert (link.packet_count, link.snr_avg, link.snr_count) == (2, 7.0, 2)
+        # Same observers, so the counts share a row.
+        totals = session.scalars(
+            select(PathHashObserverDaily.packet_count).where(
+                PathHashObserverDaily.node_hash == TOTAL_HASH,
+                PathHashObserverDaily.observer_ids.any(observer),
+            )
+        ).all()
+    assert totals == [2]
+
+
+def test_packet_heard_across_two_passes_is_counted_once(db_manager):
+    """Its copies may straddle the point where one pass ends."""
+    cutoff = _NOW - path_stats._SETTLE
+    _receive(db_manager, "p1", ["AA"], ts=cutoff - timedelta(seconds=5))
+    _receive(db_manager, "p1", ["BB"], ts=cutoff + timedelta(seconds=5))
+    _receive(db_manager, "p2", ["AA"], ts=cutoff + timedelta(seconds=5))
     run_path_stats(db_manager, 2, now=_NOW)
-    assert _hops(db_manager)["AA"][0] == 2
+    assert {h: n[0] for h, n in _hops(db_manager).items()} == {
+        TOTAL_HASH: 1,
+        "AA": 1,
+        "BB": 1,
+    }
+    run_path_stats(db_manager, 2, now=_NOW + timedelta(minutes=10))
+    assert {h: n[0] for h, n in _hops(db_manager).items()} == {
+        TOTAL_HASH: 2,
+        "AA": 2,
+        "BB": 1,
+    }
 
 
 def test_completed_day_is_finalised_once(db_manager):
@@ -233,14 +274,17 @@ def test_days_without_node_credits_are_redone(db_manager, relays):
     assert _credits(db_manager) == {relays["near"]: (1, 0)}
 
 
-def test_resweep_notices_a_changed_repeater(db_manager, relays):
+def test_finalising_a_day_notices_a_changed_repeater(db_manager, relays):
+    """Until then, packets keep the repeater they were first matched to."""
     _receive(db_manager, "p1", ["AA"], observer=relays["observer"])
     run_path_stats(db_manager, 2, now=_NOW)
     assert _credits(db_manager) == {relays["near"]: (1, 1)}
     with db_manager.session_scope() as session:
         near, far = (session.get(Node, relays[k]) for k in ("near", "far"))
         near.lat, near.lon, far.lat, far.lon = far.lat, far.lon, near.lat, near.lon
-    run_path_stats(db_manager, 2, now=_NOW)
+    run_path_stats(db_manager, 2, now=_NOW + timedelta(minutes=10))
+    assert _credits(db_manager) == {relays["near"]: (1, 1)}
+    run_path_stats(db_manager, 2, now=_NOW + timedelta(days=1))
     assert _credits(db_manager) == {relays["far"]: (1, 1)}
 
 
@@ -309,37 +353,18 @@ def test_node_deleted_mid_pass_does_not_lose_the_day(
 ):
     """Node cleanup also runs at startup, so it overlaps the first pass."""
     _receive(db_manager, "p1", ["AA"], observer=relays["observer"])
-    credit_nodes = path_stats._credit_nodes
+    read_traffic = path_stats._read_traffic
 
-    def credit_then_delete(session, day):
-        traffic = credit_nodes(session, day)
-        with db_manager.session_scope() as other:
-            other.execute(delete(Node).where(Node.id == relays[deleted]))
+    def read_then_delete(session, day, *window):
+        traffic = read_traffic(session, day, *window)
+        if day == _TODAY:
+            with db_manager.session_scope() as other:
+                other.execute(delete(Node).where(Node.id == relays[deleted]))
         return traffic
 
-    monkeypatch.setattr(path_stats, "_credit_nodes", credit_then_delete)
+    monkeypatch.setattr(path_stats, "_read_traffic", read_then_delete)
     run_path_stats(db_manager, 2, now=_NOW)
 
     assert set(_hops(db_manager)) == {TOTAL_HASH, "AA"}
     expected = {} if deleted == "near" else {relays["near"]: (1, 1)}
     assert _credits(db_manager) == expected
-
-
-def test_replaced_node_is_not_credited_by_its_old_id(db_manager, relays):
-    """A node can be cleaned up, then return with the same key but a new id."""
-    _receive(db_manager, "p1", ["AA11"], observer=relays["observer"])
-    run_path_stats(db_manager, 2, now=_NOW)
-    with db_manager.session_scope() as session:
-        old = session.get(Node, relays["near"])
-        same = {
-            k: getattr(old, k)
-            for k in ("public_key", "adv_type", "lat", "lon", "last_seen")
-        }
-        session.delete(old)
-        session.flush()
-        new = Node(**same)
-        session.add(new)
-        session.flush()
-        new_id = new.id
-    run_path_stats(db_manager, 2, now=_NOW)
-    assert _credits(db_manager) == {new_id: (1, 0)}
