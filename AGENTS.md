@@ -387,6 +387,10 @@ async def client(db_session):
         yield client
 ```
 
+## Releasing
+
+Before a release, follow `.claude/skills/pre-release/SKILL.md` (`/pre-release` in Claude Code). It covers Renovate PRs, migration rehearsal, documentation and final checks, and ends with draft release notes. The maintainer creates the `v*` tag, which publishes the Docker images.
+
 ## Where to find the rest
 
 - `README.md` — project overview, deployment, MQTT topics, node tags, data retention, troubleshooting
