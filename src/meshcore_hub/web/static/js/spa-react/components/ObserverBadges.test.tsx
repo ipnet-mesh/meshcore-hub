@@ -40,10 +40,23 @@ describe("ObserverFilter", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it("stays available when a region holds only one observer", () => {
+    render(
+      <ObserverFilter
+        {...props}
+        areas={[{ id: "iata:STN", name: "STN" }]}
+        observers={observers.slice(0, 1)}
+      />,
+    );
+    expect(screen.getByRole("button")).toBeInTheDocument();
+  });
+
   it("groups area codes above observers, when there are any", () => {
     const { rerender } = render(<ObserverFilter {...props} />);
     fireEvent.click(screen.getByRole("button"));
-    expect(screen.queryByRole("group", { name: "common.iata" })).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: "common.filter_observer_region" }),
+    ).toBeNull();
 
     rerender(
       <ObserverFilter {...props} areas={[{ id: "iata:STN", name: "STN" }]} />,

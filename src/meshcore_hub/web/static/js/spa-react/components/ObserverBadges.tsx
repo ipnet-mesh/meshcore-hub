@@ -26,14 +26,14 @@ export function ObserverIcons({ observers }: { observers: Observer[] }) {
 }
 
 interface ObserverFilterProps {
-  /** Area codes; each stands for every observer reporting under it. */
+  /** Area codes; selecting any limits `observers` to those under them. */
   areas: MultiSelectOption[];
   observers: MultiSelectOption[];
   selected: string[];
   onChange: (selected: string[]) => void;
 }
 
-/** Pick any mix of area codes and observers; a match on either is enough. */
+/** Pick regions, observers, or observers within the chosen regions. */
 export function ObserverFilter({
   areas,
   observers,
@@ -41,7 +41,8 @@ export function ObserverFilter({
   onChange,
 }: ObserverFilterProps) {
   const { t } = useTranslation();
-  if (observers.length < 2) return null;
+  // A region may hold a single observer, so its codes must stay reachable.
+  if (areas.length === 0 && observers.length < 2) return null;
   return (
     <div className="mb-4">
       <MultiSelect
@@ -49,7 +50,7 @@ export function ObserverFilter({
         allLabel={t("common.filter_observer_all")}
         groups={[
           {
-            label: t("common.iata"),
+            label: t("common.filter_observer_region"),
             options: areas.map((area) => ({
               ...area,
               title: t("common.filter_observer_iata", { code: area.name }),

@@ -102,14 +102,18 @@ test.describe("advertisements", () => {
     await expect(page.getByTestId("multi-select")).toContainText("2 selected");
     await expect(page.getByTestId("list-row")).toHaveCount(3);
 
-    // A code covers all its observers, and adds to any picked by name.
+    // A code covers all its observers and limits the list to them.
     filter = await openObserverFilter(page);
     await filter.getByRole("button", { name: "Clear" }).click();
     await expect(page.getByTestId("list-row")).toHaveCount(5);
     await filter.getByLabel("STN").check();
     await expect(page.getByTestId("list-row")).toHaveCount(3);
-    await filter.getByLabel("North Observer 1").check();
-    await expect(page.getByTestId("list-row")).toHaveCount(5);
+    await expect(filter.getByRole("checkbox")).toHaveCount(4);
+    await expect(filter.getByLabel("North Observer 1")).toHaveCount(0);
+
+    // Picking an observer narrows the region further.
+    await filter.getByLabel("South Observer 2").check();
+    await expect(page.getByTestId("list-row")).toHaveCount(1);
 
     await page.keyboard.press("Escape");
     await expect(filter).toBeHidden();

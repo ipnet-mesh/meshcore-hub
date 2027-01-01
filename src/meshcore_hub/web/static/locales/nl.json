@@ -96,6 +96,7 @@
     "filter_observer_all": "Alle",
     "n_selected": "{{count}} geselecteerd",
     "filter_observer_iata": "Waarnemers die rapporteren onder {{code}}",
+    "filter_observer_region": "Regio waarnemer (IATA)",
     "iata": "IATA",
     "node_type": "Knooppunttype",
     "show": "Toon",
