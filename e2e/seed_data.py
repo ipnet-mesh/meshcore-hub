@@ -36,6 +36,7 @@ from meshcore_hub.common.models import (
     NodeTag,
     ObserverLinkDaily,
     PacketPathHop,
+    PathHashObserverDaily,
     PathHopDaily,
     PathLinkDaily,
     PathNodeDaily,
@@ -87,6 +88,7 @@ def clear(session: Session) -> None:
         ObserverLinkDaily,
         PathLinkDaily,
         PathNodeDaily,
+        PathHashObserverDaily,
         PathHopDaily,
         PacketPathHop,
         RawPacket,
@@ -110,10 +112,10 @@ def seed_nodes(session: Session) -> dict[str, Node]:
         (DELTA, "Delta Node", "chat", None, None),
     ]
     observer_specs = [
-        (NORTH_1, "North Observer 1", "North", 51.6, -0.2),
-        (NORTH_2, "North Observer 2", "North", 51.7, -0.3),
-        (SOUTH_1, "South Observer 1", "South", 52.5, -1.9),
-        (SOUTH_2, "South Observer 2", "South", 52.6, -2.0),
+        (NORTH_1, "North Observer 1", "NWI", 51.6, -0.2),
+        (NORTH_2, "North Observer 2", "NWI", 51.7, -0.3),
+        (SOUTH_1, "South Observer 1", "STN", 52.5, -1.9),
+        (SOUTH_2, "South Observer 2", "STN", 52.6, -2.0),
     ]
 
     nodes: dict[str, Node] = {}
@@ -130,7 +132,7 @@ def seed_nodes(session: Session) -> dict[str, Node]:
         session.add(node)
         nodes[pk] = node
 
-    for i, (pk, name, _area, lat, lon) in enumerate(observer_specs):
+    for i, (pk, name, iata, lat, lon) in enumerate(observer_specs):
         node = Node(
             public_key=pk,
             name=name,
@@ -138,6 +140,7 @@ def seed_nodes(session: Session) -> dict[str, Node]:
             lat=lat,
             lon=lon,
             is_observer=True,
+            iata=iata,
             first_seen=_ago(days=30),
             last_seen=_ago(minutes=i + 1),
         )
@@ -145,8 +148,6 @@ def seed_nodes(session: Session) -> dict[str, Node]:
         nodes[pk] = node
 
     session.flush()
-    for pk, _name, area, _lat, _lon in observer_specs:
-        session.add(NodeTag(node_id=nodes[pk].id, key="area", value=area))
     for pk in nodes:
         session.add(NodeTag(node_id=nodes[pk].id, key="name", value=nodes[pk].name))
     session.flush()

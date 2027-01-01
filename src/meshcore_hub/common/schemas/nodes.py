@@ -119,6 +119,9 @@ class NodeRead(BaseModel):
     is_observer: bool = Field(
         default=False, description="Whether this node has observed at least one event"
     )
+    iata: Optional[str] = Field(
+        default=None, description="IATA area code the observer reports under"
+    )
     created_at: datetime = Field(..., description="Record creation timestamp")
     updated_at: datetime = Field(..., description="Record update timestamp")
     tags: list[NodeTagRead] = Field(default_factory=list, description="Node tags")

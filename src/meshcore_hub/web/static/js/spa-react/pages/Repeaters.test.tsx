@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Repeaters } from "@/pages/Repeaters";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -36,7 +36,54 @@ const LIST = {
   ],
 };
 
+const OBSERVERS = ["1", "2", "3"].map((letter) => ({
+  public_key: letter.repeat(64),
+  name: `Observer ${letter}`,
+  tags: [],
+}));
+
 describe("Repeaters", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("filters by observer and returns to the first page", async () => {
+    const get = vi
+      .spyOn(api, "apiGet")
+      .mockImplementation(async (path: string) =>
+        path === "/api/v1/nodes" ? { items: OBSERVERS } : { ...LIST, total: 45 },
+      );
+    const params = {
+      days: 30,
+      include_ambiguous: false,
+      include_unknown: false,
+      limit: 20,
+    };
+    renderWithProviders(<Repeaters />, { route: "/repeaters?days=30&page=2" });
+    await screen.findByText("Alpha");
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/topology/repeaters",
+      { ...params, offset: 20 },
+      expect.anything(),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /common.filter_observer_label/ }),
+    );
+    fireEvent.click(screen.getByLabelText("Observer 2"));
+    // Returning to page one must not close the list between picks.
+    fireEvent.click(screen.getByLabelText("Observer 3"));
+    await waitFor(() => {
+      expect(get).toHaveBeenLastCalledWith(
+        "/api/v1/topology/repeaters",
+        {
+          ...params,
+          offset: 0,
+          observed_by: ["2".repeat(64), "3".repeat(64)],
+        },
+        expect.anything(),
+      );
+    });
+  });
+
   it("names exact matches and lists candidates for ambiguous ones", async () => {
     vi.spyOn(api, "apiGet").mockResolvedValue(LIST);
     renderWithProviders(<Repeaters />);
@@ -44,7 +91,7 @@ describe("Repeaters", () => {
       "href",
       `/nodes/${"a".repeat(64)}`,
     );
-    expect(screen.getByText("topology.status.ambiguous")).toBeInTheDocument();
+    expect(screen.getAllByText("topology.status.ambiguous")).not.toHaveLength(0);
     expect(screen.getByText("Near")).toBeInTheDocument();
     expect(screen.getByText("Far")).toBeInTheDocument();
   });

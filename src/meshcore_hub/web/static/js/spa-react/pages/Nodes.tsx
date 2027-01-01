@@ -39,6 +39,7 @@ interface NodeItem {
   name: string | null;
   adv_type: string | null;
   last_seen: string | null;
+  iata?: string | null;
   tags: NodeTag[];
 }
 
@@ -77,6 +78,7 @@ export function Nodes() {
   const advType = searchParams.get("adv_type") || "";
   const adoptedBy = searchParams.get("adopted_by") || "";
   const pubkeyPrefix = searchParams.get("pubkey_prefix") || "";
+  const observersOnly = searchParams.get("observer") === "true";
   const page = parseInt(searchParams.get("page") || "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") || "", 10) || 20;
   const offset = (page - 1) * limit;
@@ -87,6 +89,7 @@ export function Nodes() {
     search !== "" ||
     advType !== "" ||
     pubkeyPrefix !== "" ||
+    observersOnly ||
     (config.oidc_enabled && adoptedBy !== "");
 
   const [filterOpen, setFilterOpen] = useState(hasActiveFilters);
@@ -111,6 +114,7 @@ export function Nodes() {
       order,
       adoptedBy,
       pubkeyPrefix,
+      observersOnly,
       oidcEnabled,
       operatorRole,
     }),
@@ -125,6 +129,7 @@ export function Nodes() {
         order,
       };
       if (adoptedBy) apiParams.adopted_by = adoptedBy;
+      if (observersOnly) apiParams.observer = true;
       if (pubkeyPrefix) apiParams.pubkey_prefix = pubkeyPrefix;
 
       const fetches: Promise<unknown>[] = [
@@ -176,6 +181,7 @@ export function Nodes() {
     adv_type: advType,
     adopted_by: adoptedBy,
     pubkey_prefix: pubkeyPrefix,
+    observer: observersOnly ? "true" : "",
     limit: String(limit),
   };
 
@@ -206,6 +212,7 @@ export function Nodes() {
                   description={tagDescription}
                   publicKey={node.public_key}
                   advType={node.adv_type}
+                  iata={node.iata}
                   size="sm"
                 />
                 <div className="text-right flex-shrink-0">
@@ -234,6 +241,7 @@ export function Nodes() {
                 description={tagDescription}
                 publicKey={node.public_key}
                 advType={node.adv_type}
+                iata={node.iata}
                 size="base"
               />
             </td>
@@ -268,7 +276,7 @@ export function Nodes() {
       {filterOpen && (
         <div className="mb-4">
           <FilterForm
-            key={`filters-${search}-${advType}-${adoptedBy}-${pubkeyPrefix}`}
+            key={`filters-${search}-${advType}-${adoptedBy}-${pubkeyPrefix}-${observersOnly}`}
             basePath="/nodes"
           >
             <FilterField label={t("common.search")}>
@@ -293,6 +301,20 @@ export function Nodes() {
                   { value: "room", label: t("node_types.room") },
                 ]}
               />
+            </FilterField>
+            <FilterField label={t("common.filter_observer_label")}>
+              <label className="label cursor-pointer justify-start gap-2 py-1">
+                <input
+                  type="checkbox"
+                  name="observer"
+                  value="true"
+                  className="checkbox checkbox-sm"
+                  data-testid="observers-only"
+                  defaultChecked={observersOnly}
+                  onChange={autoSubmit}
+                />
+                <span className="text-sm">{t("nodes.observers_only")}</span>
+              </label>
             </FilterField>
             {oidcEnabled && sortedProfiles.length > 0 && (
               <FilterField
@@ -371,6 +393,7 @@ export function Nodes() {
           adv_type: advType,
           adopted_by: adoptedBy,
           pubkey_prefix: pubkeyPrefix,
+          observer: observersOnly ? "true" : "",
           limit: String(limit),
           sort,
           order,

@@ -7,7 +7,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from meshcore_hub.api.auth import RequireRead
@@ -19,6 +20,7 @@ from meshcore_hub.common.models import (
     Node,
     ObserverLinkDaily,
     PacketPathHop,
+    PathHashObserverDaily,
     PathHopDaily,
     PathLinkDaily,
     PathNodeDaily,
@@ -161,6 +163,72 @@ def _collect_links(
     return list(links.values()), unresolved
 
 
+@dataclass
+class _HashCounts:
+    """Packets for one path hash, or for all of them under ``TOTAL_HASH``."""
+
+    packets: int = 0
+    unmatched: int = 0
+    last_seen: Optional[datetime] = None
+
+
+def _hash_counts(
+    session: Session, since: date, observer_ids: Optional[list[str]]
+) -> tuple[dict[str, _HashCounts], int]:
+    """Counts per hash, and how many days they cover.
+
+    With *observer_ids*, only packets those observers heard are counted, and
+    hashes that were always matched to a node are left out.
+    """
+    counts: dict[str, _HashCounts] = defaultdict(_HashCounts)
+    if observer_ids is None:
+        days = 0
+        for row in session.execute(
+            select(
+                PathHopDaily.node_hash,
+                func.sum(PathHopDaily.packet_count).label("packets"),
+                func.sum(PathHopDaily.unmatched_count).label("unmatched"),
+                func.max(PathHopDaily.last_seen).label("last_seen"),
+                func.count().label("days"),
+            )
+            .where(
+                PathHopDaily.date >= since, PathHopDaily.unmatched_count.is_not(None)
+            )
+            .group_by(PathHopDaily.node_hash)
+        ):
+            counts[row.node_hash] = _HashCounts(
+                row.packets, row.unmatched, row.last_seen
+            )
+            if row.node_hash == TOTAL_HASH:
+                days = row.days
+        return counts, days
+
+    model = PathHashObserverDaily
+    for heard in session.execute(
+        select(
+            model.node_hash,
+            model.unmatched,
+            func.sum(model.packet_count).label("packets"),
+            func.max(model.last_seen).label("last_seen"),
+        )
+        .where(
+            model.date >= since,
+            model.observer_ids.bool_op("&&")(cast(observer_ids, ARRAY(String(36)))),
+        )
+        .group_by(model.node_hash, model.unmatched)
+    ):
+        entry = counts[heard.node_hash]
+        if heard.unmatched:
+            entry.unmatched = heard.packets
+        else:
+            entry.packets = heard.packets
+        entry.last_seen = max(entry.last_seen or heard.last_seen, heard.last_seen)
+    covered = session.scalar(
+        select(func.count(model.date.distinct())).where(model.date >= since)
+    )
+    return counts, covered or 0
+
+
 @router.get("/repeaters", response_model=RepeaterList)
 @cached("topology/repeaters")
 def list_repeaters(
@@ -170,6 +238,9 @@ def list_repeaters(
     days: int = Query(7, ge=1, le=_MAX_DAYS),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    observed_by: Optional[list[str]] = Query(
+        None, description="Only count packets heard by these observer public keys"
+    ),
     include_ambiguous: bool = Query(
         False, description="Also list hashes that several nodes could own"
     ),
@@ -183,20 +254,15 @@ def list_repeaters(
     clearly favours one node. Only days summarised that way are included.
     """
     since = _since(days)
-    hash_rows = session.execute(
-        select(
-            PathHopDaily.node_hash,
-            func.sum(PathHopDaily.packet_count).label("packets"),
-            func.sum(PathHopDaily.unmatched_count).label("unmatched"),
-            func.max(PathHopDaily.last_seen).label("last_seen"),
-            func.count().label("days"),
+    observer_ids: Optional[list[str]] = None
+    if observed_by:
+        observer_ids = list(
+            session.scalars(select(Node.id).where(Node.public_key.in_(observed_by)))
         )
-        .where(PathHopDaily.date >= since, PathHopDaily.unmatched_count.is_not(None))
-        .group_by(PathHopDaily.node_hash)
-    ).all()
-    total = next((r for r in hash_rows if r.node_hash == TOTAL_HASH), None)
-    total_packets = total.packets if total else 0
-    days_with_data = total.days if total else 1
+    counts, covered_days = _hash_counts(session, since, observer_ids)
+    total = counts.pop(TOTAL_HASH, _HashCounts())
+    total_packets = total.packets
+    days_with_data = covered_days or 1
 
     def entry(
         status: PathStatus,
@@ -221,32 +287,38 @@ def list_repeaters(
 
     resolver = load_resolver(session)
     exact_hashes: dict[str, list[str]] = defaultdict(list)
+    for node_hash in session.scalars(
+        select(PathHopDaily.node_hash.distinct()).where(
+            PathHopDaily.date >= since, PathHopDaily.node_hash != TOTAL_HASH
+        )
+    ):
+        if resolver.status(node_hash) is PathStatus.UNIQUE:
+            owner = resolver.candidates(node_hash)[0]
+            exact_hashes[owner.public_key].append(node_hash)
+
     ambiguous: list[RepeaterStats] = []
     unknown: list[RepeaterStats] = []
-    for row in hash_rows:
-        if row.node_hash == TOTAL_HASH:
+    for node_hash, seen in counts.items():
+        if seen.last_seen is None:
             continue
-        status = resolver.status(row.node_hash)
-        candidates = resolver.candidates(row.node_hash)
-        if status is PathStatus.UNIQUE:
-            exact_hashes[candidates[0].public_key].append(row.node_hash)
-        elif status is PathStatus.UNKNOWN:
+        status = resolver.status(node_hash)
+        if status is PathStatus.UNKNOWN and seen.packets:
             unknown.append(
-                entry(status, row.packets, row.last_seen, hashes=[row.node_hash])
+                entry(status, seen.packets, seen.last_seen, hashes=[node_hash])
             )
-        elif row.unmatched:
+        elif status is PathStatus.AMBIGUOUS and seen.unmatched:
             ambiguous.append(
                 entry(
                     status,
-                    row.unmatched,
-                    row.last_seen,
-                    hashes=[row.node_hash],
-                    candidates=candidates,
+                    seen.unmatched,
+                    seen.last_seen,
+                    hashes=[node_hash],
+                    candidates=resolver.candidates(node_hash),
                 )
             )
 
     ranked: list[RepeaterStats] = []
-    for credited in session.execute(
+    credits = (
         select(
             Node.public_key,
             func.sum(PathNodeDaily.packet_count).label("packets"),
@@ -256,7 +328,14 @@ def list_repeaters(
         .join(Node, Node.id == PathNodeDaily.node_id)
         .where(PathNodeDaily.date >= since)
         .group_by(Node.public_key)
-    ):
+    )
+    if observer_ids is not None:
+        credits = credits.where(
+            PathNodeDaily.observer_ids.bool_op("&&")(
+                cast(observer_ids, ARRAY(String(36)))
+            )
+        )
+    for credited in session.execute(credits):
         node = resolver.by_public_key(credited.public_key)
         if node is None:  # Added since the resolver was loaded.
             continue
@@ -280,7 +359,7 @@ def list_repeaters(
     return RepeaterList(
         days=days,
         total_packets=total_packets,
-        unmatched_packets=total.unmatched if total else 0,
+        unmatched_packets=total.unmatched,
         total=len(ranked),
         ambiguous_count=len(ambiguous),
         unknown_count=len(unknown),
@@ -360,10 +439,15 @@ def get_node_relay_stats(
 
     credited = {
         row.date: row
-        for row in session.scalars(
-            select(PathNodeDaily).where(
-                PathNodeDaily.node_id == node.id, PathNodeDaily.date >= since
+        for row in session.execute(
+            select(
+                PathNodeDaily.date,
+                func.sum(PathNodeDaily.packet_count).label("packets"),
+                func.sum(PathNodeDaily.inferred_count).label("inferred"),
+                func.max(PathNodeDaily.last_seen).label("last_seen"),
             )
+            .where(PathNodeDaily.node_id == node.id, PathNodeDaily.date >= since)
+            .group_by(PathNodeDaily.date)
         )
     }
 
@@ -392,14 +476,14 @@ def get_node_relay_stats(
         days=days,
         hashes=[h for h in own if h in observed],
         shared_hashes=[h for h in shared if h in observed],
-        packet_count=sum(row.packet_count for row in credited.values()),
-        inferred_count=sum(row.inferred_count for row in credited.values()),
+        packet_count=sum(row.packets for row in credited.values()),
+        inferred_count=sum(row.inferred for row in credited.values()),
         first_hop_share=first_hops / exact_packets if exact_packets else 0.0,
         last_hop_share=last_hops / exact_packets if exact_packets else 0.0,
         last_seen=max((row.last_seen for row in credited.values()), default=None),
         daily=[
             RelayDailyPoint(
-                date=day, count=credited[day].packet_count if day in credited else 0
+                date=day, count=credited[day].packets if day in credited else 0
             )
             for day in (since + timedelta(days=i) for i in range(days))
         ],

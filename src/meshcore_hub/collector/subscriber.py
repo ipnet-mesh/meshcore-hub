@@ -25,6 +25,7 @@ from meshcore_hub.common.mqtt import MQTTClient, MQTTConfig
 from meshcore_hub.collector.letsmesh_decoder import LetsMeshPacketDecoder
 from meshcore_hub.collector.letsmesh_normalizer import LetsMeshNormalizer
 from meshcore_hub.collector.observer_filter import ObserverFilter
+from meshcore_hub.collector.observer_iata import ObserverIataTracker
 
 if TYPE_CHECKING:
     from meshcore_hub.collector.webhook import WebhookDispatcher
@@ -114,6 +115,7 @@ class Subscriber(LetsMeshNormalizer):
                 len(self._observer_filter.allowlist),
                 len(self._observer_filter.denylist),
             )
+        self._observer_iata = ObserverIataTracker(self.db)
         # Channel key refresh
         self._channel_refresh_interval_seconds = channel_refresh_interval_seconds
         self._channel_refresh_thread: Optional[threading.Thread] = None
@@ -277,6 +279,9 @@ class Subscriber(LetsMeshNormalizer):
             )
 
         event_hash = self._dispatch_event(public_key, event_type, normalized_payload)
+
+        # After dispatch, which creates the observer's node on first contact.
+        self._observer_iata.record(topic, public_key)
 
         if raw_packet_id and event_hash:
             self._backfill_raw_packet_event_hash(raw_packet_id, event_hash)
