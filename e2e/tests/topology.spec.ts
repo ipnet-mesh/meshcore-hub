@@ -22,6 +22,44 @@ test.describe("topology", () => {
     await expectListLoaded(page);
   });
 
+  test("repeaters can be filtered by observer", async ({ page }) => {
+    await page.goto("/repeaters");
+    await expectListLoaded(page);
+    const packets = page
+      .getByTestId("list-row")
+      .filter({ hasText: "Bravo Node" })
+      .locator('a[href^="/packets"]');
+    const all = Number(await packets.innerText());
+
+    // Half of the seeded filler packets were heard only by South Observer 1.
+    await page.getByRole("button", { name: "North Observer 1" }).click();
+    await expect(packets).toHaveText(String(all - 15));
+  });
+
+  test("match badges fit on a narrow screen", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/repeaters");
+    await expectListLoaded(page);
+    const badge = page.getByTestId("list-row").first().locator(".badge:visible");
+    await expect(badge).toHaveCount(1);
+    // Widest label the page can show.
+    const fits = await badge.evaluate((el) => {
+      el.textContent = "Inferred 100%";
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return (
+        text.getBoundingClientRect().height <= el.getBoundingClientRect().height
+      );
+    });
+    expect(fits).toBe(true);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
   test("path filter excludes packets that took another route", async ({
     page,
   }) => {

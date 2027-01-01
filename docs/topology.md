@@ -28,6 +28,8 @@ A path identifies each repeater by the first 1-3 bytes of its public key, so one
 
 The Repeaters page lists only exact and inferred matches. Turn on "Show ambiguous" or "Show unknown" in its filters to list the other hashes.
 
+Select one or more observers, or IATA codes, above the list to count only packets they heard through each repeater. A packet heard by several of them still counts once. The selection is shared with Adverts and Messages and remembered in the browser. Node pages and the Packets links are not filtered, so they can show more.
+
 "Exact" means exact among **known** nodes: a repeater the hub has never heard of could share the hash.
 
 Links to a node without a location can never be ruled out by distance, and such a node is never inferred from a path, so setting `lat`/`lon` tags on repeaters improves results. Using 2- or 3-byte path hashes on the mesh helps most.
@@ -59,7 +61,7 @@ Packets only carry the signal strength of the last hop into an observer. Links b
 
 | Endpoint | Parameters |
 | --- | --- |
-| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit`, `offset`, `include_ambiguous` and `include_unknown` (default false) |
+| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit`, `offset`, `observed_by` (observer public key, repeatable), `include_ambiguous` and `include_unknown` (default false) |
 | `GET /api/v1/topology/nodes/{public_key}` | `days` |
 | `GET /api/v1/topology/links` | `days`, `min_packets` (default 3) |
 | `GET /api/v1/packet-groups` | `path_node`: 2, 4 or 6 hex characters |

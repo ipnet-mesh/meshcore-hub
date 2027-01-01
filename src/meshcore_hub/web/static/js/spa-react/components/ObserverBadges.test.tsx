@@ -1,12 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   ObserverIcons,
   ObserverFilterBadges,
-  getDisabledObserverAreas,
-  setDisabledObserverAreas,
-  toggleObserverArea,
 } from "@/components/ObserverBadges";
 
 describe("ObserverIcons", () => {
@@ -29,58 +26,60 @@ describe("ObserverIcons", () => {
   });
 });
 
-describe("observer area localStorage helpers", () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it("getDisabledObserverAreas returns an empty set by default", () => {
-    expect(getDisabledObserverAreas().size).toBe(0);
-  });
-
-  it("setDisabled/getDisabled round-trip persists areas", () => {
-    setDisabledObserverAreas(new Set(["north", "south"]));
-    const result = getDisabledObserverAreas();
-    expect(result.has("north")).toBe(true);
-    expect(result.has("south")).toBe(true);
-  });
-
-  it("toggleObserverArea adds and removes an area", () => {
-    const afterAdd = toggleObserverArea("north", 3);
-    expect(afterAdd.has("north")).toBe(true);
-    const afterRemove = toggleObserverArea("north", 3);
-    expect(afterRemove.has("north")).toBe(false);
-  });
-
-  it("blocks disabling the last remaining area", () => {
-    setDisabledObserverAreas(new Set(["north", "south"]));
-    const result = toggleObserverArea("west", 3);
-    expect(result.has("west")).toBe(false);
-    expect(result.size).toBe(2);
-  });
-});
-
 describe("ObserverFilterBadges", () => {
-  it("renders nothing when areas is empty", () => {
+  const observers = [
+    { id: "aaa", name: "Alpha" },
+    { id: "bbb", name: "Bravo" },
+  ];
+
+  it("renders nothing when there is no choice to make", () => {
     const { container } = render(
-      <ObserverFilterBadges areas={[]} disabled={new Set()} onToggle={() => {}} />,
+      <ObserverFilterBadges
+        areas={[]}
+        observers={observers.slice(0, 1)}
+        selected={[]}
+        onChange={() => {}}
+      />,
     );
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders enabled and disabled badges and calls onToggle on click", () => {
-    const onToggle = vi.fn();
+  it("adds, removes and clears observers", () => {
+    const onChange = vi.fn();
     render(
       <ObserverFilterBadges
-        areas={["North", "South"]}
-        disabled={new Set(["South"])}
-        onToggle={onToggle}
+        areas={[]}
+        observers={observers}
+        selected={["aaa"]}
+        onChange={onChange}
       />,
     );
-    const badges = screen.getAllByTestId("observer-area");
-    expect(badges).toHaveLength(2);
-    expect(badges[0]).toHaveAttribute("data-area", "North");
-    fireEvent.click(badges[0]);
-    expect(onToggle).toHaveBeenCalledWith("North");
+    const all = screen.getByTestId("observer-all");
+    const alpha = screen.getByRole("button", { name: "Alpha" });
+    expect(all).toHaveAttribute("aria-pressed", "false");
+    expect(alpha).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Bravo" }));
+    expect(onChange).toHaveBeenLastCalledWith(["aaa", "bbb"]);
+    fireEvent.click(alpha);
+    expect(onChange).toHaveBeenLastCalledWith([]);
+    fireEvent.click(all);
+    expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("offers area codes when there are any", () => {
+    const onChange = vi.fn();
+    const areas = [
+      { id: "iata:NWI", name: "NWI" },
+      { id: "iata:STN", name: "STN" },
+    ];
+    const props = { observers, selected: ["aaa"], onChange };
+    const { rerender } = render(
+      <ObserverFilterBadges areas={[]} {...props} />,
+    );
+    expect(screen.queryByTestId("observer-iata")).toBeNull();
+    rerender(<ObserverFilterBadges areas={areas} {...props} />);
+    fireEvent.click(screen.getByText("STN"));
+    expect(onChange).toHaveBeenLastCalledWith(["aaa", "iata:STN"]);
   });
 });

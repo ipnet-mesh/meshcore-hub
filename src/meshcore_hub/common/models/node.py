@@ -27,6 +27,7 @@ class Node(Base, UUIDMixin, TimestampMixin):
         lat: GPS latitude coordinate (if available)
         lon: GPS longitude coordinate (if available)
         is_observer: True if this node has observed at least one event
+        iata: Area code this node last reported under as an observer
         created_at: Record creation timestamp
         updated_at: Record update timestamp
     """
@@ -80,6 +81,11 @@ class Node(Base, UUIDMixin, TimestampMixin):
         default=False,
         server_default="0",
         nullable=False,
+    )
+
+    iata: Mapped[Optional[str]] = mapped_column(
+        String(3),
+        nullable=True,
     )
 
     # Relationships

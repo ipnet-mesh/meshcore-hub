@@ -16,6 +16,7 @@ from meshcore_hub.common.models.channel import Channel, ChannelVisibility
 from meshcore_hub.common.models.packet_path_hop import PacketPathHop
 from meshcore_hub.common.models.path_stats import (
     ObserverLinkDaily,
+    PathHashObserverDaily,
     PathHopDaily,
     PathLinkDaily,
     PathNodeDaily,
@@ -52,6 +53,7 @@ __all__ = [
     "Channel",
     "ChannelVisibility",
     "PacketPathHop",
+    "PathHashObserverDaily",
     "PathHopDaily",
     "PathLinkDaily",
     "PathNodeDaily",

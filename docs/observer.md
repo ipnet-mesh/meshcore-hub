@@ -26,7 +26,7 @@ Edit `.env` and update the following variables:
 | Variable               | Description                                                                                                        |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `SERIAL_PORT`          | Device path for your MeshCore companion device (e.g. `/dev/ttyUSB0`, or `/dev/serial/by-id/...` for a stable path) |
-| `IATA`                 | 3-letter area code for your location (e.g. `STN`, `SEA`)                                                           |
+| `IATA`                 | 3-letter area code for your location (e.g. `STN`, `SEA`). The dashboard groups observers by it                                                           |
 | `ORIGIN`               | Observer identifier (default: `observer`)                                                                          |
 | `IPNET_ENABLE`         | Set `true` to contribute packets to IPNet MeshCore Hub (default: `true`)                                           |
 | `MESHRANK_ENABLE`      | Set `true` to contribute to MeshRank (default: `false`)                                                            |

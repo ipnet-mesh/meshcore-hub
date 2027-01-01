@@ -22,10 +22,17 @@ The first cleanup after upgrading may delete a large backlog. To see the size fi
 
 On by default and non-breaking. A new **Repeaters** page ranks repeaters by traffic, node pages show relay activity, the map can draw links, and Packets can be filtered by a repeater it passed through. See [topology.md](topology.md).
 
-- A migration adds four empty tables, `path_hop_daily`, `path_node_daily`, `path_link_daily` and `observer_link_daily`. The collector fills them from captured packets, starting about 15 seconds after it starts and then every 10 minutes. History starts from the raw packets still held (`RAW_PACKET_RETENTION_DAYS`, 2 days by default) and builds from there.
+- A migration adds five empty tables, `path_hop_daily`, `path_node_daily`, `path_hash_observer_daily`, `path_link_daily` and `observer_link_daily`. The collector fills them from captured packets, starting about 15 seconds after it starts and then every 10 minutes. History starts from the raw packets still held (`RAW_PACKET_RETENTION_DAYS`, 2 days by default) and builds from there.
 - Repeaters that share a path hash are told apart by the rest of the path. These matches are marked "Inferred" and some will be wrong.
+- If you ran a build from before the observer filter was added, the existing ranking history is kept, but filtered rankings start from the raw packets still held.
 - Set `FEATURE_TOPOLOGY=false` to hide the UI and `PATH_STATS_INTERVAL_SECONDS=0` to stop the collector work.
 - Other new variables: `PATH_STATS_RETENTION_DAYS` (90) and `PATH_LINK_MAX_KM` (150).
+
+### Observer filters use observer names
+
+Adverts, Messages and Repeaters now list every observer by name instead of grouping them by `area` tag. With none selected, everything is shown; select one or more to narrow the list. `area` tags are no longer used and can be removed. A choice saved by an older version is not carried over. Nodes also has an "Observers only" filter.
+
+Observers can also be picked by the IATA code in their upload topic (`PACKETCAPTURE_IATA`). A code covers every observer using it, and combines with names as "either". Codes appear once observers using at least two different ones have reported since the upgrade. The placeholder `LOC` is ignored.
 
 ### RSS/Atom feeds for public mesh data
 

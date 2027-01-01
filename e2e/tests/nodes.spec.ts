@@ -34,6 +34,15 @@ test.describe("nodes", () => {
     await expect(table.getByText("Bravo Node").first()).toBeVisible();
   });
 
+  test("can show observers only", async ({ page }) => {
+    await page.goto("/nodes");
+    await expectListLoaded(page);
+    await openFilters(page);
+    await page.getByTestId("observers-only").click();
+    await expect(page).toHaveURL(/observer=true/);
+    await expect(page.getByTestId("list-row")).toHaveCount(4);
+  });
+
   test("feed link points at the nodes RSS feed", async ({ page }) => {
     await page.goto("/nodes");
     await expectListLoaded(page);

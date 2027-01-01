@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber, truncateKey, extractFirstEmoji } from "@/utils/format";
 
@@ -23,88 +24,113 @@ export function ObserverIcons({ observers }: { observers: Observer[] }) {
   );
 }
 
-const OBSERVER_FILTER_KEY = "meshcore-observer-areas-disabled";
-
-export function getDisabledObserverAreas(): Set<string> {
-  try {
-    const raw = localStorage.getItem(OBSERVER_FILTER_KEY);
-    if (!raw) return new Set();
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? new Set(arr) : new Set();
-  } catch {
-    return new Set();
-  }
+export interface FilterOption {
+  id: string;
+  name: string;
 }
 
-export function setDisabledObserverAreas(disabled: Set<string>): void {
-  try {
-    localStorage.setItem(OBSERVER_FILTER_KEY, JSON.stringify([...disabled]));
-  } catch {
-    // ignore
-  }
+interface FilterBadgeProps {
+  testId: string;
+  title?: string;
+  on: boolean;
+  onClick: () => void;
+  children: ReactNode;
 }
 
-export function toggleObserverArea(
-  area: string,
-  totalAreaCount: number,
-): Set<string> {
-  const disabled = getDisabledObserverAreas();
-  if (disabled.has(area)) {
-    disabled.delete(area);
-  } else {
-    if (totalAreaCount - disabled.size <= 1) return disabled;
-    disabled.add(area);
-  }
-  setDisabledObserverAreas(disabled);
-  return disabled;
+function FilterBadge({ testId, title, on, onClick, children }: FilterBadgeProps) {
+  return (
+    <button
+      type="button"
+      className={`badge whitespace-nowrap cursor-pointer ${
+        on ? "badge-primary" : "badge-ghost"
+      }`}
+      aria-pressed={on}
+      data-testid={testId}
+      title={title}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
 }
 
 interface ObserverFilterBadgesProps {
-  areas: string[];
-  disabled: Set<string>;
-  onToggle: (area: string) => void;
-  extraClass?: string;
+  /** Area codes; each stands for every observer reporting under it. */
+  areas: FilterOption[];
+  observers: FilterOption[];
+  selected: string[];
+  onChange: (selected: string[]) => void;
 }
 
+/**
+ * Pick any mix of area codes and observers; a match on either is enough and
+ * none selected means all.
+ */
 export function ObserverFilterBadges({
   areas,
-  disabled,
-  onToggle,
-  extraClass = "flex",
+  observers,
+  selected,
+  onChange,
 }: ObserverFilterBadgesProps) {
   const { t } = useTranslation();
-  if (!areas || areas.length === 0) return null;
+  if (observers.length < 2) return null;
+  const toggle = (id: string) =>
+    onChange(
+      selected.includes(id)
+        ? selected.filter((other) => other !== id)
+        : [...selected, id],
+    );
 
   return (
-    <div className={`flex-wrap items-center gap-2 ${extraClass}`}>
-      <span className="opacity-80 text-sm">
-        {t("common.filter_observer_label")}:
-      </span>
-      {areas.map((area) => {
-        const enabled = !disabled.has(area);
-        const cls = enabled
-          ? "badge badge-primary"
-          : "badge badge-ghost opacity-50";
-        const title = enabled
-          ? t("common.filter_observer_disable")
-          : t("common.filter_observer_enable");
-        const emoji = extractFirstEmoji(area);
-        const label = emoji ? area.replace(emoji, "").trim() || area : area;
-        return (
-          <button
-            key={area}
-            type="button"
-            className={`${cls} cursor-pointer`}
-            data-testid="observer-area"
-            data-area={area}
-            title={title}
-            onClick={() => onToggle(area)}
-          >
-            {emoji && <span className="mr-1">{emoji}</span>}
-            {label}
-          </button>
-        );
-      })}
+    <div
+      className="space-y-2 mb-4"
+      role="group"
+      aria-label={t("common.filter_observer_label")}
+    >
+      {areas.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="opacity-80 text-sm">{t("common.iata")}:</span>
+          {areas.map(({ id, name }) => (
+            <FilterBadge
+              key={id}
+              testId="observer-iata"
+              title={t("common.filter_observer_iata", { code: name })}
+              on={selected.includes(id)}
+              onClick={() => toggle(id)}
+            >
+              {name}
+            </FilterBadge>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="opacity-80 text-sm">
+          {t("common.filter_observer_label")}:
+        </span>
+        <FilterBadge
+          testId="observer-all"
+          on={selected.length === 0}
+          onClick={() => onChange([])}
+        >
+          {t("common.filter_observer_all")}
+        </FilterBadge>
+        {observers.map(({ id, name }) => {
+          const emoji = extractFirstEmoji(name);
+          const label = emoji ? name.replace(emoji, "").trim() || name : name;
+          return (
+            <FilterBadge
+              key={id}
+              testId="observer-filter"
+              title={`${name} (${truncateKey(id, 8)})`}
+              on={selected.includes(id)}
+              onClick={() => toggle(id)}
+            >
+              {emoji && <span className="mr-1">{emoji}</span>}
+              {label}
+            </FilterBadge>
+          );
+        })}
+      </div>
     </div>
   );
 }
