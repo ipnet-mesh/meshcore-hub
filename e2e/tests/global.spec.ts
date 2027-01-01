@@ -1,40 +1,45 @@
 import { expect, test } from "@playwright/test";
 
-const NAV_TARGETS = [
-  "/",
-  "/dashboard",
-  "/nodes",
-  "/advertisements",
-  "/routes",
-  "/repeaters",
-  "/channels",
-  "/messages",
-  "/packets",
-  "/map",
-  "/members",
-  "/pages/about",
-];
+// Pages in the desktop menu, by the group that holds them.
+const NAV_LINKS = ["/dashboard", "/map"];
+const NAV_GROUPS = {
+  Network: ["/nodes", "/repeaters", "/routes"],
+  Activity: ["/advertisements", "/messages", "/channels", "/packets"],
+  Community: ["/members", "/pages/about"],
+};
 
 test.describe("global", () => {
   test("all navigation links work", async ({ page }) => {
     await page.goto("/");
-    // Scope to the desktop menu: MobileNav renders the same links (hidden >= lg).
-    const navLinks = page.locator(".navbar-center [data-testid='nav-link']");
-    await expect(navLinks.first()).toBeVisible();
+    const nav = page.locator(".navbar-center");
+    const navLinks = nav.getByTestId("nav-link");
+    await expect(navLinks).toHaveCount(NAV_LINKS.length);
+    await expect(nav.getByTestId("nav-group")).toHaveCount(
+      Object.keys(NAV_GROUPS).length,
+    );
 
-    await expect(navLinks).toHaveCount(NAV_TARGETS.length);
-    for (const href of NAV_TARGETS) {
-      await expect(
-        page.locator(`.navbar-center [data-nav-href="${href}"]`),
-      ).toHaveCount(1);
-    }
-
-    for (const href of NAV_TARGETS) {
-      const link = page.locator(`.navbar-center [data-nav-href="${href}"]`);
+    for (const href of NAV_LINKS) {
+      const link = nav.locator(`[data-nav-href="${href}"]`);
       await link.click();
-      await expect(page).toHaveURL(new RegExp(href === "/" ? "/$" : href));
+      await expect(page).toHaveURL(new RegExp(href));
       await expect(link).toHaveClass(/active/);
     }
+
+    for (const [name, hrefs] of Object.entries(NAV_GROUPS)) {
+      const group = nav.getByRole("button", { name });
+      for (const href of hrefs) {
+        await group.click();
+        await expect(navLinks).toHaveCount(NAV_LINKS.length + hrefs.length);
+        await nav.locator(`[data-nav-href="${href}"]`).click();
+        await expect(page).toHaveURL(new RegExp(href));
+        await expect(navLinks).toHaveCount(NAV_LINKS.length);
+        await expect(group).toHaveClass(/active/);
+      }
+    }
+
+    // The logo is the way home.
+    await page.locator(".navbar-start a").click();
+    await expect(page).toHaveURL(/\/$/);
   });
 
   test("footer renders network name and attribution", async ({ page }) => {

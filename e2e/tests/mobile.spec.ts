@@ -15,6 +15,7 @@ test.describe("mobile layout", () => {
 
     await menu.locator('[data-testid="nav-link"][data-nav-href="/messages"]').click();
     await expect(page).toHaveURL("/messages");
+    await expect(menu).not.toBeVisible();
     // The desktop table (and its list-rows) is hidden at mobile widths; the
     // mobile cards and sort select render instead.
     await expect(page.getByTestId("mobile-sort-select")).toBeVisible();

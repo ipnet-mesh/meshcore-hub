@@ -19,8 +19,9 @@ test.describe("custom pages", () => {
     await page.goto("/");
 
     const link = page.locator('[data-testid="nav-link"][data-nav-href="/pages/about"]');
-    await expect(link.first()).toBeVisible();
-    await link.first().click();
+    await page.getByRole("button", { name: "Community" }).click();
+    await expect(link).toBeVisible();
+    await link.click();
     await expect(page).toHaveURL(/\/pages\/about/);
     await expect(page.locator(".card-body .prose")).toBeVisible();
   });
