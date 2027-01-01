@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -7,88 +7,75 @@ import { Navbar } from "@/components/Navbar";
 import { makeConfig } from "@/test/makeConfig";
 import type { AppConfig } from "@/types/config";
 
-function renderNavbar(config: AppConfig) {
+function renderNavbar(config: AppConfig, path = "/") {
   return render(
     <AppConfigProvider config={config}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <Navbar />
       </MemoryRouter>
     </AppConfigProvider>,
   );
 }
 
-// Each nav label renders twice (desktop menu + mobile dropdown).
+const ABOUT = { slug: "about", title: "About Us", url: "/pages/about", menu_order: 1 };
 const labelCount = (label: string) => screen.queryAllByText(label).length;
+const group = (name: string) => screen.getByRole("button", { name });
+const links = () =>
+  screen.queryAllByTestId("nav-link").map((l) => l.getAttribute("data-nav-href"));
 
-describe("Navbar feature gating", () => {
-  it("renders all feature links when every feature is enabled", () => {
+describe("Navbar menu", () => {
+  it("groups related pages", () => {
+    renderNavbar(makeConfig({ custom_pages: [ABOUT] }));
+    expect(links()).toEqual(["/dashboard", "/map"]);
+    for (const [name, pages] of [
+      ["nav.network", ["/nodes", "/repeaters", "/routes"]],
+      ["nav.activity", ["/advertisements", "/messages", "/channels", "/packets"]],
+      ["nav.community", ["/members", "/pages/about"]],
+    ] as const) {
+      fireEvent.click(group(name));
+      expect(links()).toEqual(["/dashboard", "/map", ...pages]);
+      fireEvent.click(group(name));
+    }
+  });
+
+  it("closes a group after choosing a page, and highlights the group", () => {
     renderNavbar(makeConfig());
-    expect(labelCount("entities.home")).toBeGreaterThan(0);
-    expect(labelCount("entities.dashboard")).toBeGreaterThan(0);
-    expect(labelCount("entities.nodes")).toBeGreaterThan(0);
-    expect(labelCount("entities.messages")).toBeGreaterThan(0);
-    expect(labelCount("entities.map")).toBeGreaterThan(0);
+    expect(group("nav.network")).not.toHaveClass("active");
+    fireEvent.click(group("nav.network"));
+    fireEvent.click(screen.getByText("entities.nodes"));
+    expect(group("nav.network")).toHaveAttribute("aria-expanded", "false");
+    expect(group("nav.network")).toHaveClass("active");
   });
 
-  it("hides links for disabled features", () => {
-    renderNavbar(
-      makeConfig({
-        features: { dashboard: false, nodes: false, map: false },
-      }),
-    );
-    expect(labelCount("entities.dashboard")).toBe(0);
-    expect(labelCount("entities.nodes")).toBe(0);
-    expect(labelCount("entities.map")).toBe(0);
-    // Still-enabled features remain
-    expect(labelCount("entities.messages")).toBeGreaterThan(0);
-    expect(labelCount("entities.home")).toBeGreaterThan(0);
+  it("highlights the group on a page below one of its links", () => {
+    renderNavbar(makeConfig(), "/nodes/abc");
+    expect(group("nav.network")).toHaveClass("active");
+    expect(group("nav.activity")).not.toHaveClass("active");
   });
 
-  it("shows only Home when all features are off (maintenance)", () => {
+  it("links directly to the only page of a group and drops empty groups", () => {
     renderNavbar(
       makeConfig({
-        system_maintenance: true,
         features: {
-          dashboard: false,
           nodes: false,
+          topology: false,
           advertisements: false,
-          routes: false,
-          channels: false,
           messages: false,
+          channels: false,
           packets: false,
-          map: false,
-          members: false,
-          pages: false,
         },
       }),
     );
-    expect(labelCount("entities.home")).toBeGreaterThan(0);
-    expect(labelCount("entities.dashboard")).toBe(0);
-    expect(labelCount("entities.nodes")).toBe(0);
-    expect(labelCount("entities.messages")).toBe(0);
-  });
-
-  it("renders custom pages when the pages feature is enabled", () => {
-    renderNavbar(
-      makeConfig({
-        custom_pages: [
-          { slug: "about", title: "About Us", url: "/pages/about", menu_order: 1 },
-        ],
-      }),
-    );
-    expect(labelCount("About Us")).toBeGreaterThan(0);
+    expect(links()).toEqual(["/dashboard", "/map", "/routes", "/members"]);
+    expect(screen.queryAllByTestId("nav-group")).toHaveLength(0);
   });
 
   it("hides custom pages when the pages feature is disabled", () => {
     renderNavbar(
-      makeConfig({
-        features: { pages: false },
-        custom_pages: [
-          { slug: "about", title: "About Us", url: "/pages/about", menu_order: 1 },
-        ],
-      }),
+      makeConfig({ features: { pages: false }, custom_pages: [ABOUT] }),
     );
     expect(labelCount("About Us")).toBe(0);
+    expect(links()).toContain("/members");
   });
 });
 

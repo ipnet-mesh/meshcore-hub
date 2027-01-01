@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import { usePopover } from "@/hooks/usePopover";
 
 export interface MultiSelectOption {
   id: string;
@@ -25,19 +26,7 @@ export function MultiSelect({
   onChange,
 }: MultiSelectProps) {
   const { t } = useTranslation();
-  const panelId = useId();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
+  const { open, panelId, buttonRef, rootProps, buttonProps } = usePopover();
 
   const shownGroups = groups.filter((group) => group.options.length > 0);
   const only =
@@ -60,30 +49,15 @@ export function MultiSelect({
 
   return (
     <div
-      ref={rootRef}
+      {...rootProps}
       className="relative inline-block max-w-full"
       data-testid="multi-select"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || !open) return;
-        setOpen(false);
-        buttonRef.current?.focus();
-      }}
-      onBlur={(e) => {
-        // Tabbing away closes; a null target is just the window losing focus.
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
-          setOpen(false);
-        }
-      }}
     >
       <button
-        ref={buttonRef}
-        type="button"
+        {...buttonProps}
         className={`select select-sm w-64 max-w-full cursor-pointer ${
           selected.length > 0 ? "select-primary" : ""
         }`}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((value) => !value)}
       >
         <span className="truncate">
           <span className="opacity-70">{label}:</span>{" "}

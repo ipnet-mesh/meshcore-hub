@@ -23,6 +23,12 @@
     "routes": "Routes",
     "repeaters": "Repeaters"
   },
+  "nav": {
+    "network": "Network",
+    "activity": "Activity",
+    "community": "Community",
+    "menu": "Menu"
+  },
   "common": {
     "filter": "Filter",
     "filters": "Filters",
