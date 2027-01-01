@@ -2,7 +2,7 @@
 
 This guide covers upgrading from a previous MeshCore Hub release to the current version. Check the relevant version section below before upgrading.
 
-## v0.22.1
+## v0.23.0
 
 Fixes for the repeater statistics added in v0.22.0, and a smaller main menu. There are no migrations or settings to change.
 
