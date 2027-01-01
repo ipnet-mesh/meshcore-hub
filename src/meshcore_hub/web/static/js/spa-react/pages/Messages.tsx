@@ -17,6 +17,7 @@ import {
   dedupeBySignature,
 } from "@/utils/messageHelpers";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { IconMessages } from "@/components/icons";
 import { Pagination } from "@/components/Pagination";
@@ -28,10 +29,8 @@ import {
 } from "@/components/FilterForm";
 import { MobileSortSelect, SortableTableHeader } from "@/components/SortableTable";
 import {
-  ObserverFilterBadges,
+  ObserverFilter,
   ObserverIcons,
-  getDisabledObserverAreas,
-  toggleObserverArea,
 } from "@/components/ObserverBadges";
 import { Loading } from "@/components/Alerts";
 import { ListToolbar } from "@/components/ListToolbar";
@@ -63,11 +62,6 @@ interface Message {
   packet_hash?: string | null;
   spam_score?: number | null;
   observers?: ObserverInfo[];
-}
-
-interface NodeItem {
-  public_key: string;
-  tags?: { key: string; value: string | null }[];
 }
 
 interface ChannelItem {
@@ -110,9 +104,8 @@ export function Messages() {
       ? config.spam_score_threshold
       : 0.65;
 
-  const [disabledAreas, setDisabledAreas] = useState<Set<string>>(() =>
-    getDisabledObserverAreas(),
-  );
+  const observerFilter = useObserverFilter("/messages");
+  const { observedBy } = observerFilter;
   const [filterOpen, setFilterOpen] = useState(
     messageType !== "" || channelIdx !== "" || includeSpam,
   );
@@ -130,18 +123,16 @@ export function Messages() {
       sort,
       order,
       channelLabels: config.channel_labels,
-      disabledAreas: [...disabledAreas].sort(),
+      observedBy,
     }),
+    enabled: observerFilter.ready,
     refetchInterval,
     queryFn: async ({ signal }) => {
-      const [nodesData, channelsData] = await Promise.all([
-        apiGet<ListResponse<NodeItem>>(
-          "/api/v1/nodes",
-          { limit: 500, observer: true },
-          { signal },
-        ),
-        apiGet<ListResponse<ChannelItem>>("/api/v1/channels", {}, { signal }),
-      ]);
+      const channelsData = await apiGet<ListResponse<ChannelItem>>(
+        "/api/v1/channels",
+        {},
+        { signal },
+      );
 
       const builtin = getChannelLabelsMap(config);
       const custom = new Map(
@@ -163,21 +154,6 @@ export function Messages() {
         if (Number.isInteger(idx)) feedableChannelIdxs.add(idx);
       }
 
-      const areaMap = new Map<string, string[]>();
-      for (const n of nodesData.items ?? []) {
-        const area = n.tags?.find((tg) => tg.key === "area")?.value;
-        if (!area || !area.trim()) continue;
-        const key = area.trim();
-        if (!areaMap.has(key)) areaMap.set(key, []);
-        areaMap.get(key)!.push(n.public_key);
-      }
-      const sortedAreas = [...areaMap.keys()].sort((a, b) =>
-        a.toLowerCase().localeCompare(b.toLowerCase()),
-      );
-
-      const observerFilterActive = sortedAreas.some((a) =>
-        disabledAreas.has(a),
-      );
       const apiParams: Record<string, unknown> = {
         limit,
         offset,
@@ -186,11 +162,7 @@ export function Messages() {
         sort,
         order,
       };
-      if (observerFilterActive) {
-        apiParams.observed_by = sortedAreas
-          .filter((a) => !disabledAreas.has(a))
-          .flatMap((a) => areaMap.get(a) ?? []);
-      }
+      if (observedBy) apiParams.observed_by = observedBy;
       if (includeSpam) apiParams.include_spam = true;
 
       const messagesData = await apiGet<ListResponse<Message>>(
@@ -201,7 +173,6 @@ export function Messages() {
       return {
         items: dedupeBySignature(messagesData.items ?? []),
         total: messagesData.total ?? 0,
-        sortedAreas,
         builtinLabels: builtin,
         customLabels: custom,
         channelLabels,
@@ -213,7 +184,6 @@ export function Messages() {
 
   const items = data?.items ?? null;
   const total = data?.total ?? null;
-  const sortedAreas = data?.sortedAreas ?? [];
   const builtinLabels = data?.builtinLabels ?? new Map<number, string>();
   const customLabels = data?.customLabels ?? new Map<number, string>();
   const channelLabels = data?.channelLabels ?? new Map<number, string>();
@@ -227,17 +197,6 @@ export function Messages() {
     features.feeds !== false && feedable
       ? `/feeds/channels/${feedIdx}.xml`
       : undefined;
-
-  const handleObserverToggle = (area: string) => {
-    const updated = toggleObserverArea(area, sortedAreas.length);
-    setDisabledAreas(new Set(updated));
-    if (page > 1) {
-      const sp = new URLSearchParams(searchParams);
-      sp.delete("page");
-      const qs = sp.toString();
-      navigate(qs ? `/messages?${qs}` : "/messages");
-    }
-  };
 
   const senderBlock = (msg: Message, emphasize = false): ReactNode => {
     const senderName = msg.sender_tag_name || msg.sender_name;
@@ -377,17 +336,12 @@ export function Messages() {
         </div>
       )}
 
+      <ObserverFilter {...observerFilter.filter} />
+
       {items === null ? (
         <Loading />
       ) : (
         <>
-          <ObserverFilterBadges
-            areas={sortedAreas}
-            disabled={disabledAreas}
-            onToggle={handleObserverToggle}
-            extraClass="hidden lg:flex mb-4"
-          />
-
           <MobileSortSelect
             currentSort={sort}
             currentOrder={order}
@@ -406,13 +360,6 @@ export function Messages() {
                 label: t("messages.sort.message_za"),
               },
             ]}
-          />
-
-          <ObserverFilterBadges
-            areas={sortedAreas}
-            disabled={disabledAreas}
-            onToggle={handleObserverToggle}
-            extraClass="flex lg:hidden mb-4"
           />
 
           <div className="lg:hidden space-y-3">

@@ -7,6 +7,7 @@ import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
 import { useFormatDateTime } from "@/utils/format";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { IconAdvertisements } from "@/components/icons";
 import { Pagination } from "@/components/Pagination";
@@ -22,10 +23,8 @@ import { MobileSortSelect, SortableTableHeader } from "@/components/SortableTabl
 import { NodeDisplay } from "@/components/NodeDisplay";
 import { CopyableValue } from "@/components/CopyableValue";
 import {
-  ObserverFilterBadges,
+  ObserverFilter,
   ObserverIcons,
-  getDisabledObserverAreas,
-  toggleObserverArea,
 } from "@/components/ObserverBadges";
 import { RouteTypeBadge } from "@/components/RouteTypeBadge";
 import { Loading } from "@/components/Alerts";
@@ -54,11 +53,6 @@ interface Advertisement {
   packet_hash?: string | null;
   observed_by?: string | null;
   observers?: ObserverInfo[];
-}
-
-interface NodeItem {
-  public_key: string;
-  tags?: { key: string; value: string | null }[];
 }
 
 interface OperatorProfile {
@@ -94,9 +88,8 @@ export function Advertisements() {
   const features = config.features ?? {};
   const packetsEnabled = features.packets !== false;
 
-  const [disabledAreas, setDisabledAreas] = useState<Set<string>>(() =>
-    getDisabledObserverAreas(),
-  );
+  const observerFilter = useObserverFilter("/advertisements");
+  const { observedBy } = observerFilter;
   const [filterOpen, setFilterOpen] = useState(
     search !== "" ||
       (config.oidc_enabled && adoptedBy !== "") ||
@@ -117,26 +110,18 @@ export function Advertisements() {
       adoptedBy,
       oidcEnabled: config.oidc_enabled,
       operatorRole: config.role_names?.operator || "operator",
-      disabledAreas: [...disabledAreas].sort(),
+      observedBy,
     }),
+    enabled: observerFilter.ready,
     refetchInterval,
     queryFn: async ({ signal }) => {
-      const nodesPromise = apiGet<ListResponse<NodeItem>>(
-        "/api/v1/nodes",
-        { limit: 500, observer: true },
-        { signal },
-      );
-      const profilesPromise = config.oidc_enabled
-        ? apiGet<ListResponse<OperatorProfile>>(
+      const profilesData = config.oidc_enabled
+        ? await apiGet<ListResponse<OperatorProfile>>(
             "/api/v1/user/profiles",
             { limit: 500 },
             { signal },
           )
-        : Promise.resolve(null);
-      const [nodesData, profilesData] = await Promise.all([
-        nodesPromise,
-        profilesPromise,
-      ]);
+        : null;
 
       const operatorRole = config.role_names?.operator || "operator";
       const operators = (profilesData?.items ?? [])
@@ -147,21 +132,6 @@ export function Advertisements() {
           ),
         );
 
-      const areaMap = new Map<string, string[]>();
-      for (const n of nodesData.items ?? []) {
-        const area = n.tags?.find((tg) => tg.key === "area")?.value;
-        if (!area || !area.trim()) continue;
-        const key = area.trim();
-        if (!areaMap.has(key)) areaMap.set(key, []);
-        areaMap.get(key)!.push(n.public_key);
-      }
-      const sortedAreas = [...areaMap.keys()].sort((a, b) =>
-        a.toLowerCase().localeCompare(b.toLowerCase()),
-      );
-
-      const observerFilterActive = sortedAreas.some((a) =>
-        disabledAreas.has(a),
-      );
       const apiParams: Record<string, unknown> = {
         limit,
         offset,
@@ -170,11 +140,7 @@ export function Advertisements() {
         order,
         route_type: routeType,
       };
-      if (observerFilterActive) {
-        apiParams.observed_by = sortedAreas
-          .filter((a) => !disabledAreas.has(a))
-          .flatMap((a) => areaMap.get(a) ?? []);
-      }
+      if (observedBy) apiParams.observed_by = observedBy;
       if (adoptedBy) apiParams.adopted_by = adoptedBy;
 
       const adData = await apiGet<ListResponse<Advertisement>>(
@@ -186,7 +152,6 @@ export function Advertisements() {
         items: adData.items ?? [],
         total: adData.total ?? 0,
         operators,
-        sortedAreas,
       };
     },
   });
@@ -195,18 +160,6 @@ export function Advertisements() {
   const items = data?.items ?? null;
   const total = data?.total ?? null;
   const operators = data?.operators ?? [];
-  const sortedAreas = data?.sortedAreas ?? [];
-
-  const handleObserverToggle = (area: string) => {
-    const updated = toggleObserverArea(area, sortedAreas.length);
-    setDisabledAreas(new Set(updated));
-    if (page > 1) {
-      const sp = new URLSearchParams(searchParams);
-      sp.delete("page");
-      const qs = sp.toString();
-      navigate(qs ? `/advertisements?${qs}` : "/advertisements");
-    }
-  };
 
   const totalPages = total !== null ? Math.ceil(total / limit) : 0;
   const headerParams = {
@@ -300,17 +253,12 @@ export function Advertisements() {
         </div>
       )}
 
+      <ObserverFilter {...observerFilter.filter} />
+
       {items === null ? (
         <Loading />
       ) : (
         <>
-          <ObserverFilterBadges
-            areas={sortedAreas}
-            disabled={disabledAreas}
-            onToggle={handleObserverToggle}
-            extraClass="hidden lg:flex mb-4"
-          />
-
           <MobileSortSelect
             currentSort={sort}
             currentOrder={order}
@@ -336,13 +284,6 @@ export function Advertisements() {
                 label: t("advertisements.sort.key_desc"),
               },
             ]}
-          />
-
-          <ObserverFilterBadges
-            areas={sortedAreas}
-            disabled={disabledAreas}
-            onToggle={handleObserverToggle}
-            extraClass="flex lg:hidden mb-4"
           />
 
           <div className="lg:hidden space-y-3">

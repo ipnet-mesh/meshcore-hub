@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { formatNumber, truncateKey, extractFirstEmoji } from "@/utils/format";
+
+import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
+import { formatNumber, truncateKey } from "@/utils/format";
 
 interface Observer {
   tag_name?: string;
@@ -23,88 +25,48 @@ export function ObserverIcons({ observers }: { observers: Observer[] }) {
   );
 }
 
-const OBSERVER_FILTER_KEY = "meshcore-observer-areas-disabled";
-
-export function getDisabledObserverAreas(): Set<string> {
-  try {
-    const raw = localStorage.getItem(OBSERVER_FILTER_KEY);
-    if (!raw) return new Set();
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? new Set(arr) : new Set();
-  } catch {
-    return new Set();
-  }
+interface ObserverFilterProps {
+  /** Area codes; selecting any limits `observers` to those under them. */
+  areas: MultiSelectOption[];
+  observers: MultiSelectOption[];
+  selected: string[];
+  onChange: (selected: string[]) => void;
 }
 
-export function setDisabledObserverAreas(disabled: Set<string>): void {
-  try {
-    localStorage.setItem(OBSERVER_FILTER_KEY, JSON.stringify([...disabled]));
-  } catch {
-    // ignore
-  }
-}
-
-export function toggleObserverArea(
-  area: string,
-  totalAreaCount: number,
-): Set<string> {
-  const disabled = getDisabledObserverAreas();
-  if (disabled.has(area)) {
-    disabled.delete(area);
-  } else {
-    if (totalAreaCount - disabled.size <= 1) return disabled;
-    disabled.add(area);
-  }
-  setDisabledObserverAreas(disabled);
-  return disabled;
-}
-
-interface ObserverFilterBadgesProps {
-  areas: string[];
-  disabled: Set<string>;
-  onToggle: (area: string) => void;
-  extraClass?: string;
-}
-
-export function ObserverFilterBadges({
+/** Pick regions, observers, or observers within the chosen regions. */
+export function ObserverFilter({
   areas,
-  disabled,
-  onToggle,
-  extraClass = "flex",
-}: ObserverFilterBadgesProps) {
+  observers,
+  selected,
+  onChange,
+}: ObserverFilterProps) {
   const { t } = useTranslation();
-  if (!areas || areas.length === 0) return null;
-
+  // A region may hold a single observer, so its codes must stay reachable.
+  if (areas.length === 0 && observers.length < 2) return null;
   return (
-    <div className={`flex-wrap items-center gap-2 ${extraClass}`}>
-      <span className="opacity-80 text-sm">
-        {t("common.filter_observer_label")}:
-      </span>
-      {areas.map((area) => {
-        const enabled = !disabled.has(area);
-        const cls = enabled
-          ? "badge badge-primary"
-          : "badge badge-ghost opacity-50";
-        const title = enabled
-          ? t("common.filter_observer_disable")
-          : t("common.filter_observer_enable");
-        const emoji = extractFirstEmoji(area);
-        const label = emoji ? area.replace(emoji, "").trim() || area : area;
-        return (
-          <button
-            key={area}
-            type="button"
-            className={`${cls} cursor-pointer`}
-            data-testid="observer-area"
-            data-area={area}
-            title={title}
-            onClick={() => onToggle(area)}
-          >
-            {emoji && <span className="mr-1">{emoji}</span>}
-            {label}
-          </button>
-        );
-      })}
+    <div className="mb-4">
+      <MultiSelect
+        label={t("common.filter_observer_label")}
+        allLabel={t("common.filter_observer_all")}
+        groups={[
+          {
+            label: t("common.filter_observer_region"),
+            options: areas.map((area) => ({
+              ...area,
+              title: t("common.filter_observer_iata", { code: area.name }),
+            })),
+          },
+          {
+            label: t("common.observers"),
+            options: observers.map((observer) => ({
+              ...observer,
+              title: `${observer.name} (${truncateKey(observer.id, 8)})`,
+            })),
+          },
+        ]}
+        selected={selected}
+        onChange={onChange}
+      />
     </div>
   );
 }

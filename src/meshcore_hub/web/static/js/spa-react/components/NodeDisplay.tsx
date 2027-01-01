@@ -7,6 +7,8 @@ interface NodeDisplayProps {
   description?: string | null;
   publicKey: string;
   advType: string | null;
+  /** Area code, for observers that report one. */
+  iata?: string | null;
   size?: "sm" | "base";
 }
 
@@ -15,6 +17,7 @@ export function NodeDisplay({
   description,
   publicKey,
   advType,
+  iata,
   size = "base",
 }: NodeDisplayProps) {
   const { t } = useTranslation();
@@ -43,6 +46,15 @@ export function NodeDisplay({
           </div>
         )}
       </div>
+      {iata && (
+        <span
+          className="badge badge-sm badge-ghost flex-shrink-0"
+          title={t("common.iata")}
+          data-testid="node-iata"
+        >
+          {iata}
+        </span>
+      )}
     </div>
   );
 }
