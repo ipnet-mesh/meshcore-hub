@@ -310,6 +310,18 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
         ).mappings()
     ]
 
+    # Node cleanup may have deleted some of these since the pass began. The lock
+    # keeps the others until this commits, without blocking ordinary updates.
+    existing = set(
+        session.scalars(
+            select(Node.id).order_by(Node.id).with_for_update(read=True, key_share=True)
+        )
+    )
+    node_rows = [row for row in node_rows if row["node_id"] in existing]
+    observer_rows = [
+        row for row in observer_rows if row["observer_node_id"] in existing
+    ]
+
     tables: Sequence[tuple[Any, list[dict[str, Any]]]] = (
         (PathHopDaily, hop_rows),
         (PathNodeDaily, node_rows),
