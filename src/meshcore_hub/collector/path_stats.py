@@ -8,12 +8,21 @@ of those are excluded.
 
 import logging
 from collections import defaultdict
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 
-from sqlalchemy import ColumnElement, delete, func, insert, literal, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    delete,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import Session
 
@@ -30,7 +39,7 @@ from meshcore_hub.common.models import (
 )
 from meshcore_hub.common.models.path_stats import TOTAL_HASH
 from meshcore_hub.common.path_nodes import load_resolver
-from meshcore_hub.common.path_resolver import Hop, PathNode, PathResolver, PathStatus
+from meshcore_hub.common.path_resolver import PathNode, PathStatus
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +50,11 @@ _PAYLOAD_TYPE_TRACE = 9
 # A completed day is final once summarised at least this long after midnight,
 # leaving time for in-flight packets to get their event_hash backfilled.
 _FINALISE_GRACE = timedelta(minutes=5)
+
+# Today is extended with packets first heard since the last pass. The newest are
+# left for the next one, so that other observers' copies are counted with them:
+# on a busy mesh only 1 packet in 500 is still being heard two minutes later.
+_SETTLE = timedelta(minutes=2)
 
 # Repeaters silent for this long before a day are not inferred on it.
 _ACTIVE_WINDOW = timedelta(days=7)
@@ -70,39 +84,45 @@ def _day_start(day: date) -> datetime:
     return datetime.combine(day, time.min, tzinfo=timezone.utc)
 
 
-class _PathCache:
-    """Paths already resolved for the day last summarised.
-
-    Today is summarised every few minutes and most of its paths have been seen
-    before. Everything is dropped when the day or any known repeater changes.
-    """
-
-    def __init__(self) -> None:
-        self._fingerprint: Hashable = None
-        self._hops: dict[Hashable, list[Hop]] = {}
-
-    def use(self, resolver: PathResolver) -> None:
-        fingerprint = resolver.fingerprint()
-        if fingerprint != self._fingerprint:
-            self._fingerprint = fingerprint
-            self._hops = {}
-
-    def resolve(
-        self, resolver: PathResolver, path: str, observer: Optional[PathNode]
-    ) -> list[Hop]:
-        key = (path, observer and (observer.public_key, observer.location))
-        hops = self._hops.get(key)
-        if hops is None:
-            hops = self._hops[key] = resolver.resolve_path(path.split(" "), observer)
-        return hops
-
-
-_path_cache = _PathCache()
-
+# From (inclusive) and until (exclusive).
+_Window = tuple[datetime, datetime]
 
 # Who reported a packet, as bits: bit 0 is set if any reception matched the node
 # exactly, and bit n + 1 if the n-th observer heard it.
 _EXACT = 1
+
+_NEVER = datetime.min.replace(tzinfo=timezone.utc)
+_FUTURE = datetime.max.replace(tzinfo=timezone.utc)
+
+
+@dataclass
+class _Seen:
+    """Distinct packets, with when one was last heard."""
+
+    packets: set[int] = field(default_factory=set)
+    last_seen: datetime = _NEVER
+
+    def add(self, packet: int, heard: datetime) -> None:
+        self.packets.add(packet)
+        if heard > self.last_seen:
+            self.last_seen = heard
+
+
+@dataclass
+class _HashTraffic(_Seen):
+    """Packets relayed under one hash."""
+
+    receptions: int = 0
+    first: set[int] = field(default_factory=set)
+    last: set[int] = field(default_factory=set)
+
+
+@dataclass
+class _ObserverLink(_Seen):
+    """Packets an observer heard straight from one hash."""
+
+    snr_total: float = 0.0
+    snr_count: int = 0
 
 
 @dataclass
@@ -122,6 +142,43 @@ class _DayTraffic:
         default_factory=lambda: defaultdict(lambda: defaultdict(int))
     )
 
+    hashes: dict[str, _HashTraffic] = field(
+        default_factory=lambda: defaultdict(_HashTraffic)
+    )
+    links: dict[tuple[str, str], _Seen] = field(
+        default_factory=lambda: defaultdict(_Seen)
+    )
+    observer_links: dict[tuple[str, str], _ObserverLink] = field(
+        default_factory=lambda: defaultdict(_ObserverLink)
+    )
+
+    def count_hops(
+        self,
+        packet: int,
+        path: list[str],
+        observer_id: Optional[str],
+        heard: datetime,
+        snr: Optional[float],
+    ) -> None:
+        """Record one reception's hashes and the links between them."""
+        for node_hash in {TOTAL_HASH, *path}:
+            traffic = self.hashes[node_hash]
+            traffic.add(packet, heard)
+            traffic.receptions += 1
+        for node_hash in (TOTAL_HASH, path[0]):
+            self.hashes[node_hash].first.add(packet)
+        for node_hash in (TOTAL_HASH, path[-1]):
+            self.hashes[node_hash].last.add(packet)
+        for link in zip(path, path[1:]):
+            if link[0] != link[1]:
+                self.links[link].add(packet, heard)
+        if observer_id:
+            observed = self.observer_links[path[-1], observer_id]
+            observed.add(packet, heard)
+            if snr is not None:
+                observed.snr_total += snr
+                observed.snr_count += 1
+
     def by_observers(self, packets: dict[int, int]) -> list[dict[str, Any]]:
         """Summarise *packets* into one row per distinct set of observers."""
         rows: dict[int, dict[str, Any]] = {}
@@ -130,11 +187,11 @@ class _DayTraffic:
             row = rows.get(bits >> 1)
             if row is None:
                 row = rows[bits >> 1] = {
-                    "observer_ids": [
+                    "observer_ids": sorted(
                         observer_id
                         for n, observer_id in enumerate(self.observer_ids)
                         if bits >> (n + 1) & 1
-                    ],
+                    ),
                     "packet_count": 0,
                     "inferred_count": 0,
                     "last_seen": heard,
@@ -145,20 +202,38 @@ class _DayTraffic:
         return list(rows.values())
 
 
-def _credit_nodes(session: Session, day: date) -> _DayTraffic:
-    """Match every hop of *day* to a node, using whole paths."""
+def _first_heard_in(window: _Window, receptions: list[Any]) -> list[Any]:
+    """Every reception of the packets first heard within *window*."""
+    first: dict[str, datetime] = {}
+    for row in receptions:
+        first[row.identity] = min(row.received_at, first.get(row.identity, _FUTURE))
+    return [r for r in receptions if window[0] <= first[r.identity] < window[1]]
+
+
+def _read_traffic(
+    session: Session, day: date, window: Optional[_Window] = None
+) -> _DayTraffic:
+    """Count the day's hops and match each to a node, using whole paths.
+
+    With a *window*, only packets first heard within it are counted. Everything
+    comes from one read, because a busy day has millions of hops.
+    """
     start = _day_start(day)
-    resolver = load_resolver(session, active_since=start - _ACTIVE_WINDOW)
-    _path_cache.use(resolver)
+    end = start + timedelta(days=1)
+    if window:
+        start = max(start, window[0] - _SETTLE)
+        end = min(end, window[1] + _SETTLE)
+    resolver = load_resolver(session, active_since=_day_start(day) - _ACTIVE_WINDOW)
     observers: dict[Optional[str], Optional[PathNode]] = {
         row.id: resolver.by_public_key(row.public_key)
         for row in session.execute(select(Node.id, Node.public_key))
     }
-    receptions = session.execute(
+    receptions: Iterable[Any] = session.execute(
         select(
             func.max(PacketPathHop.observer_node_id).label("observer"),
             func.max(packet_identity()).label("identity"),
             func.max(PacketPathHop.received_at).label("received_at"),
+            func.max(RawPacket.snr).label("snr"),
             func.string_agg(
                 PacketPathHop.node_hash,
                 aggregate_order_by(literal(" "), PacketPathHop.position),
@@ -167,17 +242,20 @@ def _credit_nodes(session: Session, day: date) -> _DayTraffic:
         .join(RawPacket, RawPacket.id == PacketPathHop.raw_packet_id)
         .where(
             PacketPathHop.received_at >= start,
-            PacketPathHop.received_at < start + timedelta(days=1),
+            PacketPathHop.received_at < end,
             *travelled_path_clauses(),
         )
         .group_by(PacketPathHop.raw_packet_id),
         execution_options={"yield_per": 5000},
     )
 
+    if window:
+        receptions = _first_heard_in(window, list(receptions))
+
     traffic = _DayTraffic()
     identities: dict[str, int] = {}
     observer_bits: dict[Optional[str], int] = {None: 0}
-    for observer_id, identity, received_at, path in receptions:
+    for observer_id, identity, received_at, snr, path in receptions:
         packet = identities.setdefault(identity, len(identities))
         if packet == len(traffic.last_heard):
             traffic.last_heard.append(received_at)
@@ -189,8 +267,10 @@ def _credit_nodes(session: Session, day: date) -> _DayTraffic:
             observer_bit = observer_bits[observer_id] = 1 << len(traffic.observer_ids)
 
         traffic.heard[TOTAL_HASH][packet] |= observer_bit
-        hops = _path_cache.resolve(resolver, path, observers.get(observer_id))
-        for node_hash, (status, node) in zip(path.split(" "), hops):
+        hashes = path.split(" ")
+        traffic.count_hops(packet, hashes, observer_id, received_at, snr)
+        hops = resolver.resolve_path(hashes, observers.get(observer_id))
+        for node_hash, (status, node) in zip(hashes, hops):
             if node:
                 exact = _EXACT if status is PathStatus.UNIQUE else 0
                 traffic.by_node[node.id][packet] |= observer_bit | exact
@@ -202,68 +282,25 @@ def _credit_nodes(session: Session, day: date) -> _DayTraffic:
     return traffic
 
 
-def summarise_day(session: Session, day: date, now: datetime) -> int:
-    """Replace the summaries for *day*; returns the number of rows written.
+_Rows = dict[str, Any]
 
-    A day with no matching hops is left untouched, so summaries outlive the
-    raw packets they came from.
-    """
-    start = _day_start(day)
-    hops = (
-        select(
-            PacketPathHop.raw_packet_id,
-            PacketPathHop.position,
-            PacketPathHop.node_hash,
-            func.lead(PacketPathHop.node_hash)
-            .over(
-                partition_by=PacketPathHop.raw_packet_id,
-                order_by=PacketPathHop.position,
-            )
-            .label("next_hash"),
-            packet_identity().label("identity"),
-            PacketPathHop.received_at,
-            PacketPathHop.observer_node_id,
-            RawPacket.snr,
-        )
-        .join(RawPacket, RawPacket.id == PacketPathHop.raw_packet_id)
-        .where(
-            PacketPathHop.received_at >= start,
-            PacketPathHop.received_at < start + timedelta(days=1),
-            *travelled_path_clauses(),
-        )
-        .cte("hops")
-        .prefix_with("MATERIALIZED", dialect="postgresql")
-    )
-    c = hops.c
-    packets = func.count(c.identity.distinct())
-    receptions = func.count(c.raw_packet_id.distinct())
-    last_seen = func.max(c.received_at).label("last_seen")
-    is_first = c.position == 0
-    is_last = c.next_hash.is_(None)
 
-    counts = (
-        packets.label("packet_count"),
-        receptions.label("reception_count"),
-        packets.filter(is_first).label("first_hop_count"),
-        packets.filter(is_last).label("last_hop_count"),
-        last_seen,
-    )
-    total = session.execute(select(*counts)).mappings().one()
-    if not total["packet_count"]:
-        return 0
-
-    hop_rows: list[dict[str, Any]] = [{"node_hash": TOTAL_HASH, **total}]
-    hop_rows += [
-        dict(row)
-        for row in session.execute(
-            select(c.node_hash, *counts).group_by(c.node_hash)
-        ).mappings()
+def _build_rows(
+    session: Session, traffic: _DayTraffic
+) -> list[tuple[Any, tuple[str, ...], list[_Rows]]]:
+    """Table, identifying columns and rows for each kind of summary."""
+    hop_rows = [
+        {
+            "node_hash": node_hash,
+            "packet_count": len(seen.packets),
+            "reception_count": seen.receptions,
+            "first_hop_count": len(seen.first),
+            "last_hop_count": len(seen.last),
+            "unmatched_count": len(traffic.unmatched.get(node_hash, ())),
+            "last_seen": seen.last_seen,
+        }
+        for node_hash, seen in traffic.hashes.items()
     ]
-    traffic = _credit_nodes(session, day)
-    for hop_row in hop_rows:
-        hop_row["unmatched_count"] = len(
-            traffic.unmatched.get(hop_row["node_hash"], ())
-        )
     node_rows = [
         {"node_id": node_id, **row}
         for node_id, seen in traffic.by_node.items()
@@ -282,32 +319,24 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
         for row in traffic.by_observers(seen)
     ]
     link_rows = [
-        dict(row)
-        for row in session.execute(
-            select(
-                c.node_hash.label("from_hash"),
-                c.next_hash.label("to_hash"),
-                packets.label("packet_count"),
-                last_seen,
-            )
-            .where(c.next_hash.is_not(None), c.next_hash != c.node_hash)
-            .group_by(c.node_hash, c.next_hash)
-        ).mappings()
+        {
+            "from_hash": from_hash,
+            "to_hash": to_hash,
+            "packet_count": len(seen.packets),
+            "last_seen": seen.last_seen,
+        }
+        for (from_hash, to_hash), seen in traffic.links.items()
     ]
     observer_rows = [
-        dict(row)
-        for row in session.execute(
-            select(
-                c.node_hash.label("from_hash"),
-                c.observer_node_id,
-                packets.label("packet_count"),
-                func.avg(c.snr).label("snr_avg"),
-                func.count(c.snr).label("snr_count"),
-                last_seen,
-            )
-            .where(is_last, c.observer_node_id.is_not(None))
-            .group_by(c.node_hash, c.observer_node_id)
-        ).mappings()
+        {
+            "from_hash": from_hash,
+            "observer_node_id": observer_id,
+            "packet_count": len(link.packets),
+            "snr_avg": link.snr_total / link.snr_count if link.snr_count else None,
+            "snr_count": link.snr_count,
+            "last_seen": link.last_seen,
+        }
+        for (from_hash, observer_id), link in traffic.observer_links.items()
     ]
 
     # Node cleanup may have deleted some of these since the pass began. The lock
@@ -322,27 +351,106 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
         row for row in observer_rows if row["observer_node_id"] in existing
     ]
 
-    tables: Sequence[tuple[Any, list[dict[str, Any]]]] = (
-        (PathHopDaily, hop_rows),
-        (PathNodeDaily, node_rows),
-        (PathHashObserverDaily, hash_rows),
-        (PathLinkDaily, link_rows),
-        (ObserverLinkDaily, observer_rows),
-    )
-    for model, rows in tables:
+    return [
+        (PathHopDaily, ("node_hash",), hop_rows),
+        (PathNodeDaily, ("node_id", "observer_ids"), node_rows),
+        (
+            PathHashObserverDaily,
+            ("node_hash", "unmatched", "observer_ids"),
+            hash_rows,
+        ),
+        (PathLinkDaily, ("from_hash", "to_hash"), link_rows),
+        (ObserverLinkDaily, ("from_hash", "observer_node_id"), observer_rows),
+    ]
+
+
+def summarise_day(session: Session, day: date, now: datetime) -> int:
+    """Replace the summaries for *day*; returns the number of rows written.
+
+    A day with no matching hops is left untouched, so summaries outlive the
+    raw packets they came from.
+    """
+    traffic = _read_traffic(session, day)
+    if not traffic.last_heard:
+        return 0
+    written = 0
+    for model, _, rows in _build_rows(session, traffic):
         session.execute(delete(model).where(model.date == day))
         if rows:
             session.execute(
                 insert(model),
                 [{**row, "date": day, "created_at": now} for row in rows],
             )
-    return sum(len(rows) for _, rows in tables)
+        written += len(rows)
+    return written
+
+
+def extend_day(session: Session, day: date, window: _Window, now: datetime) -> int:
+    """Add packets first heard in *window* to *day*; returns rows written.
+
+    Much cheaper than a full summary, but approximate: packets heard again long
+    after they first were count twice, and earlier ones keep the node they were
+    first matched to. Summarising the day once it is over corrects both.
+    """
+    traffic = _read_traffic(session, day, window)
+    if not traffic.last_heard:
+        return 0
+    written = 0
+    for model, key_columns, rows in _build_rows(session, traffic):
+        key = _row_key(key_columns)
+        existing = {
+            key(row): row
+            for row in session.execute(
+                select(model.__table__).where(model.date == day)
+            ).mappings()
+        }
+        added, changed = [], []
+        for row in rows:
+            old = existing.get(key(row))
+            if old is None:
+                added.append({**row, "date": day, "created_at": now})
+            else:
+                changed.append(
+                    {**_add_rows(old, row), "id": old["id"], "created_at": now}
+                )
+        if added:
+            session.execute(insert(model), added)
+        if changed:
+            session.execute(update(model), changed)
+        written += len(rows)
+    return written
+
+
+def _row_key(columns: Sequence[str]) -> Callable[[Any], tuple[Any, ...]]:
+    """Identify a row by *columns*, whatever order its observers are in."""
+
+    def key(row: Any) -> tuple[Any, ...]:
+        values = (row[column] for column in columns)
+        return tuple(tuple(sorted(v)) if isinstance(v, list) else v for v in values)
+
+    return key
+
+
+def _add_rows(old: Any, new: _Rows) -> _Rows:
+    """The counters of two summaries of different packets, combined."""
+    total = {
+        column: (old[column] or 0) + value
+        for column, value in new.items()
+        if column.endswith("_count")
+    }
+    total["last_seen"] = max(old["last_seen"], new["last_seen"])
+    if total.get("snr_count"):
+        total["snr_avg"] = (
+            (old["snr_avg"] or 0) * old["snr_count"]
+            + (new["snr_avg"] or 0) * new["snr_count"]
+        ) / total["snr_count"]
+    return total
 
 
 def _days_to_summarise(
     session: Session, raw_retention_days: int, now: datetime
-) -> list[date]:
-    """Completed days not yet final, oldest first, followed by today."""
+) -> tuple[list[date], Optional[datetime]]:
+    """Completed days not yet final, oldest first, and when today was last done."""
     summarised_at: dict[date, datetime] = {
         row.date: row.created_at
         for row in session.execute(
@@ -365,7 +473,7 @@ def _days_to_summarise(
         done_at = summarised_at.get(day)
         if done_at is None or done_at < final_at:
             days.append(day)
-    return [*days, today]
+    return days, summarised_at.get(today)
 
 
 def run_path_stats(
@@ -377,14 +485,22 @@ def run_path_stats(
     one failure does not discard the others. Returns rows written.
     """
     current = now or datetime.now(timezone.utc)
+    today = current.date()
     with db.session_scope() as session:
-        days = _days_to_summarise(session, raw_retention_days, current)
+        days, last_pass = _days_to_summarise(session, raw_retention_days, current)
+    window = (
+        last_pass - _SETTLE if last_pass else _day_start(today),
+        current - _SETTLE,
+    )
 
     written = 0
-    for day in days:
+    for day in [*days, today]:
         try:
             with db.session_scope() as session:
-                written += summarise_day(session, day, current)
+                if day == today:
+                    written += extend_day(session, day, window, current)
+                else:
+                    written += summarise_day(session, day, current)
         except Exception:
             logger.exception("Error summarising packet paths for %s", day)
     return written

@@ -54,7 +54,7 @@ Packets only carry the signal strength of the last hop into an observer. Links b
 
 - Figures reflect what observers can hear. A busy repeater far from any observer will look quiet.
 - Hour-of-day activity comes from raw packets, so it covers at most `RAW_PACKET_RETENTION_DAYS`.
-- Figures are summarised shortly after the collector starts, then every `PATH_STATS_INTERVAL_SECONDS`. Responses are cached for `REDIS_CACHE_TTL` seconds.
+- Figures are summarised shortly after the collector starts, then every `PATH_STATS_INTERVAL_SECONDS`. Packets from the last two minutes wait for the next update, and each day is recounted in full once it ends (UTC). Responses are cached for `REDIS_CACHE_TTL` seconds.
 - When a link is seen both in paths and directly by an observer, the larger count is used, because they can be the same packets.
 
 ## API

@@ -7,15 +7,16 @@ inferred, and anything without a clear winner as ambiguous.
 """
 
 from collections import defaultdict
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from functools import lru_cache
+from math import cos, dist, radians, sin
 from operator import add
 from typing import Optional
 
-from meshcore_hub.common.geo import distance_km
+from meshcore_hub.common.geo import EARTH_RADIUS_KM, distance_km
 
 RELAY_TYPES = frozenset({"repeater", "room"})
 # Clients do not relay, so a hash matching only these belongs to some repeater
@@ -60,6 +61,23 @@ Hop = tuple[PathStatus, Optional[PathNode]]
 _Matrix = list[list[float]]
 
 
+@lru_cache(maxsize=65536)
+def _position_at(lat: float, lon: float) -> tuple[float, float, float]:
+    """A point in space, in units of a typical link.
+
+    Straight-line distance matches the distance over the ground to within 0.01%
+    at radio range, and is far cheaper to compute for every pair of candidates.
+    """
+    lat, lon = radians(lat), radians(lon)
+    radius = EARTH_RADIUS_KM / _TYPICAL_LINK_KM
+    across = radius * cos(lat)
+    return across * cos(lon), across * sin(lon), radius * sin(lat)
+
+
+def _position(node: PathNode) -> Optional[tuple[float, float, float]]:
+    return _position_at(*node.location) if node.location else None
+
+
 def _cheapest(totals: list[float], rows: _Matrix) -> tuple[list[float], list[int]]:
     """Extend a chain by one hop: the best total and its index for each row."""
     best: list[float] = []
@@ -95,14 +113,6 @@ class PathResolver:
             self._by_key[key] = node
             for chars in _HASH_CHARS:
                 self._by_prefix[key[:chars]].append(node)
-
-    def fingerprint(self) -> Hashable:
-        """Equal for resolvers that resolve every path from a given observer alike."""
-        return self._active_since, frozenset(
-            (n.id, n.public_key, n.adv_type, n.location, self._is_active(n))
-            for n in self._by_key.values()
-            if (n.adv_type or "").lower() not in CLIENT_TYPES
-        )
 
     def _is_active(self, node: PathNode) -> bool:
         if self._active_since is None:
@@ -234,17 +244,20 @@ class PathResolver:
         self, from_nodes: tuple[PathNode, ...], to_nodes: tuple[PathNode, ...]
     ) -> tuple[_Matrix, _Matrix]:
         """Hop costs, as rows per source node and as rows per target node."""
-
-        def cost(a: PathNode, b: PathNode) -> float:
-            # A repeater does not hear itself, so staying put is not a free hop.
-            if a.public_key == b.public_key:
-                return _REPEAT_COST
-            if a.location is None or b.location is None:
-                return _MAX_HOP_COST
-            km = distance_km(a.location, b.location)
-            return min(_MAX_HOP_COST, (km / _TYPICAL_LINK_KM) ** 2)
-
-        by_source = [[cost(a, b) for b in to_nodes] for a in from_nodes]
+        targets = [(n.public_key, _position(n)) for n in to_nodes]
+        by_source = []
+        for node in from_nodes:
+            here = _position(node)
+            row = []
+            for public_key, there in targets:
+                if public_key == node.public_key:
+                    # A repeater does not hear itself: staying put is not free.
+                    row.append(_REPEAT_COST)
+                elif here is None or there is None:
+                    row.append(_MAX_HOP_COST)
+                else:
+                    row.append(min(_MAX_HOP_COST, dist(here, there) ** 2))
+            by_source.append(row)
         return by_source, [list(column) for column in zip(*by_source)]
 
     def _in_range(self, a: PathNode, b: PathNode) -> Optional[bool]:
