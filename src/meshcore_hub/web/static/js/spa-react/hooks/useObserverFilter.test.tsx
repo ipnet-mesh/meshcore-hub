@@ -77,24 +77,52 @@ describe("useObserverFilter", () => {
     expect(result()).toBe("everyone");
   });
 
-  it("combines area codes with named observers, including later arrivals", async () => {
-    const withCodes = (codes: (string | null)[]) => ({
-      items: codes.map((iata, n) => ({ public_key: `k${n}`, name: `N${n}`, iata })),
-    });
-    vi.spyOn(api, "apiGet").mockResolvedValue(withCodes(["STN", "NWI", null]));
-    const { unmount } = renderWithProviders(<Probe />);
-    await openFilter();
-    fireEvent.click(screen.getByLabelText("STN"));
-    expect(result()).toBe("k0");
-    fireEvent.click(screen.getByLabelText("N2"));
-    expect(result()).toBe("k0,k2");
-    unmount();
+  const withCodes = (codes: (string | null)[]) => ({
+    items: codes.map((iata, n) => ({ public_key: `k${n}`, name: `N${n}`, iata })),
+  });
+  const offered = () =>
+    screen
+      .getAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent);
 
+  it("limits observers to the chosen regions, then narrows to those picked", async () => {
     vi.spyOn(api, "apiGet").mockResolvedValue(
       withCodes(["STN", "NWI", null, "STN"]),
     );
     renderWithProviders(<Probe />);
-    await waitFor(() => expect(result()).toBe("k0,k2,k3"));
+    await openFilter();
+    fireEvent.click(screen.getByLabelText("STN"));
+    expect(offered()).toEqual(["NWI", "STN", "N0", "N3"]);
+    expect(result()).toBe("k0,k3");
+    fireEvent.click(screen.getByLabelText("N3"));
+    expect(result()).toBe("k3");
+    fireEvent.click(screen.getByLabelText("N3"));
+    fireEvent.click(screen.getByLabelText("NWI"));
+    expect(offered()).toEqual(["NWI", "STN", "N0", "N1", "N3"]);
+    expect(result()).toBe("k0,k1,k3");
+  });
+
+  it("unticks observers outside a newly chosen region for good", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue(withCodes(["STN", "NWI", null]));
+    renderWithProviders(<Probe />);
+    await openFilter();
+    for (const name of ["N0", "N1", "N2"]) {
+      fireEvent.click(screen.getByLabelText(name));
+    }
+    fireEvent.click(screen.getByLabelText("STN"));
+    expect(result()).toBe("k0");
+    fireEvent.click(screen.getByLabelText("STN"));
+    expect(result()).toBe("k0");
+    expect(offered()).toHaveLength(5);
+  });
+
+  it("includes observers that join a remembered region later", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["iata:STN"]));
+    vi.spyOn(api, "apiGet").mockResolvedValue(
+      withCodes(["STN", "NWI", null, "STN"]),
+    );
+    renderWithProviders(<Probe />);
+    await waitFor(() => expect(result()).toBe("k0,k3"));
   });
 
   it("ignores a remembered code that can no longer be unticked", async () => {

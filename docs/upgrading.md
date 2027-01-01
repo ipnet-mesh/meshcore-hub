@@ -19,7 +19,7 @@ On by default and non-breaking. A new **Repeaters** page ranks repeaters by traf
 
 Adverts, Messages and Repeaters now list every observer by name instead of grouping them by `area` tag, in one dropdown. With none selected, everything is shown; select one or more to narrow the list. `area` tags are no longer used and can be removed. A choice saved by an older version is not carried over. Nodes also has an "Observers only" filter.
 
-Observers can also be picked by the IATA code in their upload topic (`PACKETCAPTURE_IATA`). A code covers every observer using it, and combines with names as "either". Codes appear once observers using at least two different ones have reported since the upgrade. The placeholder `LOC` is ignored.
+Observers can also be picked by the IATA code in their upload topic (`PACKETCAPTURE_IATA`). A code covers every observer using it and limits the observer list to them; pick observers as well to narrow it further. The code is where packets were heard, not where a repeater is, so one repeater can appear under several codes. Codes appear once observers using at least two different ones have reported since the upgrade. The placeholder `LOC` is ignored.
 
 ### Going back to v0.21.0
 

@@ -52,22 +52,6 @@ export function useObserverFilter(basePath: string) {
       apiGet<{ items?: ObserverNode[] }>("/api/v1/nodes", params, { signal }),
   });
 
-  const observers = useMemo<MultiSelectOption[]>(
-    () =>
-      (data?.items ?? [])
-        .map((node) => ({
-          id: node.public_key,
-          name:
-            node.tags?.find((tag) => tag.key === "name")?.value ||
-            node.name ||
-            truncateKey(node.public_key, 12),
-        }))
-        .sort((a, b) =>
-          a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
-        ),
-    [data],
-  );
-
   const areas = useMemo<MultiSelectOption[]>(() => {
     const codes = new Set(
       (data?.items ?? []).flatMap((node) => (node.iata ? [node.iata] : [])),
@@ -80,21 +64,49 @@ export function useObserverFilter(basePath: string) {
     }));
   }, [data]);
 
-  // An observer or code that no longer exists cannot be deselected.
-  const options = [...areas, ...observers];
-  const selected = stored.filter((id) => options.some((o) => o.id === id));
-  const observedBy = (data?.items ?? [])
-    .filter(
-      (node) =>
-        selected.includes(node.public_key) ||
-        (node.iata && selected.includes(IATA_PREFIX + node.iata)),
-    )
-    .map((node) => node.public_key)
-    .sort();
+  // A selected code limits the observers on offer to those reporting under it.
+  const regions = stored.filter((id) => areas.some((area) => area.id === id));
+  const inRegion = (data?.items ?? []).filter(
+    (node) =>
+      regions.length === 0 ||
+      (node.iata && regions.includes(IATA_PREFIX + node.iata)),
+  );
+  const observers: MultiSelectOption[] = inRegion
+    .map((node) => ({
+      id: node.public_key,
+      name:
+        node.tags?.find((tag) => tag.key === "name")?.value ||
+        node.name ||
+        truncateKey(node.public_key, 12),
+    }))
+    .sort((a, b) =>
+      a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+    );
+
+  // Only what is on offer counts: anything else could not be deselected. This
+  // also drops observers outside a newly selected region.
+  const picked = stored.filter((id) => observers.some((o) => o.id === id));
+  const selected = [...regions, ...picked];
+  // Observers narrow a region; a region alone means everyone in it.
+  const observedBy =
+    picked.length > 0
+      ? [...picked].sort()
+      : regions.length > 0
+        ? inRegion.map((node) => node.public_key).sort()
+        : [];
 
   const onChange = (next: string[]) => {
-    saveSelection(next);
-    setStored(next);
+    // Choosing a region drops observers outside it rather than hiding them.
+    const codes = next.filter((id) => id.startsWith(IATA_PREFIX));
+    const outside = new Set(
+      (data?.items ?? [])
+        .filter((node) => !codes.includes(IATA_PREFIX + node.iata))
+        .map((node) => node.public_key),
+    );
+    const kept =
+      codes.length > 0 ? next.filter((id) => !outside.has(id)) : next;
+    saveSelection(kept);
+    setStored(kept);
     if (searchParams.has("page")) {
       const sp = new URLSearchParams(searchParams);
       sp.delete("page");

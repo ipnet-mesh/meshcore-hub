@@ -28,7 +28,7 @@ A path identifies each repeater by the first 1-3 bytes of its public key, so one
 
 The Repeaters page lists only exact and inferred matches. Turn on "Show ambiguous" or "Show unknown" in its filters to list the other hashes.
 
-Select one or more observers, or IATA codes, above the list to count only packets they heard through each repeater. A packet heard by several of them still counts once. The selection is shared with Adverts and Messages and remembered in the browser. Node pages and the Packets links are not filtered, so they can show more.
+Use the Observer filter to count only packets that chosen observers heard through each repeater. Picking an observer region (IATA code) limits the observer list to that region; pick observers as well to narrow it further. The code belongs to the observer, not the repeater, so a repeater heard in two regions appears under both. A packet heard by several of them still counts once. The selection is shared with Adverts and Messages and remembered in the browser. Node pages and the Packets links are not filtered, so they can show more.
 
 "Exact" means exact among **known** nodes: a repeater the hub has never heard of could share the hash.
 
