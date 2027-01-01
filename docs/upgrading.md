@@ -4,10 +4,11 @@ This guide covers upgrading from a previous MeshCore Hub release to the current 
 
 ## v0.22.1
 
-Fixes for the repeater statistics added in v0.22.0. There are no migrations or settings to change.
+Fixes for the repeater statistics added in v0.22.0, and a smaller main menu. There are no migrations or settings to change.
 
 - **Missing days:** a day could fail to save with a foreign key error if the collector's node cleanup removed an inactive node at the same time, leaving the Repeaters page empty.
 - **Slow passes:** each pass recounted the whole of today, which took several minutes on a busy mesh. It now adds only new packets, and recounts each day once after it ends. Today's figures are therefore about two minutes behind, and a repeater that is added or moved is matched from then on, with the rest of that day corrected overnight.
+- **Grouped menu:** Nodes, Repeaters and Routes are now under Network; Adverts, Messages, Channels and Packets under Activity; Members and custom pages under Community. Page addresses are unchanged. On desktop, the logo replaces the Home link.
 
 The first pass after upgrading from v0.21.0 or earlier still counts every raw packet held, so it can take several minutes per day.
 
