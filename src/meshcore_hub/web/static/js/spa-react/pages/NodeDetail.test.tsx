@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { Route, Routes, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-leaflet", () => ({
@@ -75,6 +76,35 @@ describe("NodeDetail", () => {
     });
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("node error");
+    });
+  });
+
+  it.each([
+    { matches: 1, expected: `/nodes/${KEY}` },
+    { matches: 2, expected: "/nodes?pubkey_prefix=aa" },
+  ])("resolves a short address with $matches match(es)", async (scenario) => {
+    vi.spyOn(api, "apiGet").mockImplementation(async (path) => {
+      if (path === "/api/v1/nodes")
+        return { items: [{ public_key: KEY }], total: scenario.matches };
+      if (path.includes(`/api/v1/nodes/${KEY}`)) return NODE;
+      return { items: [], total: 0 };
+    });
+    function Location() {
+      const { pathname, search } = useLocation();
+      return <div data-testid="loc">{pathname + search}</div>;
+    }
+    renderWithProviders(
+      <>
+        <Routes>
+          <Route path="/nodes/:publicKey" element={<NodeDetail />} />
+          <Route path="/nodes" element={null} />
+        </Routes>
+        <Location />
+      </>,
+      { route: "/nodes/aa" },
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("loc").textContent).toBe(scenario.expected);
     });
   });
 });

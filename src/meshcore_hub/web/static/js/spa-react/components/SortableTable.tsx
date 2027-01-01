@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 function buildSortUrl(
   basePath: string,
@@ -100,12 +100,12 @@ export function MobileSortSelect({
   options,
 }: MobileSortSelectProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const currentValue = `${currentSort}:${currentOrder}`;
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const [sort, order] = e.target.value.split(":");
-    const url = buildSortUrl(basePath, params, sort, order);
-    window.location.href = url;
+    navigate(buildSortUrl(basePath, params, sort, order));
   };
 
   return (

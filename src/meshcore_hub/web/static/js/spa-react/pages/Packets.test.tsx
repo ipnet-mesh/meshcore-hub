@@ -68,6 +68,15 @@ describe("Packets", () => {
     });
   });
 
+  it("links each packet so it can be opened by keyboard", async () => {
+    mockPacketsApi();
+    renderWithProviders(<Packets />);
+    expect(await screen.findByRole("link", { name: "hash1" })).toHaveAttribute(
+      "href",
+      "/packets/hash/hash1",
+    );
+  });
+
   it("passes the path node filter to the API", async () => {
     mockPacketsApi();
     renderWithProviders(<Packets />, { route: "/packets?path_node=A1FA" });

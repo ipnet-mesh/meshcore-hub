@@ -158,6 +158,27 @@ class TestListPacketGroups:
         assert data["total"] == 1
         assert data["items"][0]["packet_hash"] == "FINDME"
 
+    def test_filter_search_by_observer_tag_name(self, client_no_auth, api_db_session):
+        """Observers are shown by their name tag, so search must match it."""
+        observer = Node(public_key="c" * 64, name="Advertised")
+        api_db_session.add(observer)
+        api_db_session.flush()
+        api_db_session.add_all(
+            [
+                NodeTag(node_id=observer.id, key="name", value="Hilltop"),
+                RawPacket(
+                    packet_hash="HEARD",
+                    observer_node_id=observer.id,
+                    received_at=_now(),
+                ),
+                RawPacket(packet_hash="OTHER", received_at=_now()),
+            ]
+        )
+        api_db_session.commit()
+
+        data = client_no_auth.get("/api/v1/packet-groups?search=hillt").json()
+        assert [p["packet_hash"] for p in data["items"]] == ["HEARD"]
+
     def test_since_filter(self, client_no_auth, api_db_session):
         old = datetime(2020, 1, 1, tzinfo=timezone.utc)
         recent = _now()

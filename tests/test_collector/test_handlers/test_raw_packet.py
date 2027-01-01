@@ -139,6 +139,16 @@ class TestStoreRawPacketEdges:
         rp = db_session.execute(select(RawPacket)).scalar_one()
         assert rp.source_pubkey_prefix == "C1C2C3C4C5C6"
 
+    def test_source_prefix_from_advert_public_key(self, db_manager, db_session):
+        """Adverts name their sender in publicKey."""
+        decoded = {"payloadType": 4, "payload": {"decoded": {"publicKey": "ab" * 32}}}
+        store_raw_packet(
+            "a" * 64, {"raw": "00", "hash": "h1"}, decoded, "advertisement", db_manager
+        )
+
+        rp = db_session.execute(select(RawPacket)).scalar_one()
+        assert rp.source_pubkey_prefix == "AB" * 6
+
     def test_no_source_prefix_when_absent(self, db_manager, db_session):
         """No sourceHash/senderPublicKey leaves source_pubkey_prefix NULL."""
         decoded = {"payloadType": 3, "payload": {"decoded": {}}}

@@ -112,6 +112,34 @@ class TestListMessages:
         assert names["from alice"] == "Alice"
         assert names["from bob"] == "Bob"
 
+    def test_uppercase_prefix_matches_lowercase_node_key(
+        self, client_no_auth, api_db_session
+    ):
+        """The collector stores prefixes in uppercase and node keys in lowercase."""
+        node = Node(public_key="ab" * 32, name="Sender")
+        api_db_session.add(node)
+        api_db_session.flush()
+        api_db_session.add_all(
+            [
+                NodeTag(node_id=node.id, key="name", value="Tagged"),
+                Message(
+                    message_type="contact",
+                    pubkey_prefix="AB" * 6,
+                    text="hello",
+                    received_at=datetime.now(timezone.utc),
+                ),
+            ]
+        )
+        api_db_session.commit()
+
+        item = client_no_auth.get("/api/v1/messages").json()["items"][0]
+        assert item["sender_name"] == "Sender"
+        assert item["sender_tag_name"] == "Tagged"
+
+        for key in ("AB" * 6, "ab" * 6, "ab" * 32):
+            response = client_no_auth.get(f"/api/v1/messages?pubkey_prefix={key}")
+            assert response.json()["total"] == 1
+
     def test_list_messages_sender_tag_name_resolution(
         self, client_no_auth, api_db_session
     ):
@@ -537,6 +565,38 @@ class TestMessageSort:
         items = response.json()["items"]
         assert items[0]["text"] == "From A"
         assert items[1]["text"] == "From B"
+
+    def test_sort_by_from_groups_channels(self, client_no_auth, api_db_session):
+        """sort=from orders channel messages by channel, ahead of direct ones."""
+        api_db_session.add_all(
+            [
+                Message(
+                    message_type=kind,
+                    channel_idx=idx,
+                    pubkey_prefix=prefix,
+                    text=text,
+                    received_at=datetime.now(timezone.utc),
+                )
+                for kind, idx, prefix, text in (
+                    ("contact", None, "AA", "direct"),
+                    ("channel", 217, None, "217"),
+                    ("channel", 17, None, "17"),
+                )
+            ]
+        )
+        api_db_session.add(
+            Channel(
+                name="Other",
+                key_hex="AB" * 16,
+                channel_hash="D9",
+                visibility="community",
+                enabled=True,
+            )
+        )
+        api_db_session.commit()
+
+        items = client_no_auth.get("/api/v1/messages?sort=from&order=asc").json()
+        assert [m["text"] for m in items["items"]] == ["17", "217", "direct"]
 
     def test_sort_by_message(self, client_no_auth, api_db_session):
         """sort=message&order=asc sorts by text."""

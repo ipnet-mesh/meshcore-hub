@@ -1,9 +1,5 @@
-import {
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
-import { Link, useNavigate } from "react-router";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAppConfig } from "@/context/AppConfigContext";
@@ -13,6 +9,7 @@ import { formatNumber, resolveNodeName } from "@/utils/format";
 import { Loading, ErrorAlert } from "@/components/Alerts";
 import { CallsignBadge, RoleBadge } from "@/components/Badges";
 import { EmptyState } from "@/components/EmptyState";
+import { LinkRow } from "@/components/LinkRow";
 import { PageHeader } from "@/components/PageHeader";
 import { IconAntenna, IconMembers, IconUsers } from "@/components/icons";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -39,30 +36,21 @@ interface ProfilesResponse {
 
 function ProfileTile({ profile }: { profile: MemberProfile }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-
-  const openNode = (e: MouseEvent | KeyboardEvent, publicKey: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    navigate(`/nodes/${publicKey}`);
-  };
-
-  const openUrl = (e: MouseEvent | KeyboardEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    window.open(profile.url ?? undefined, "_blank", "noopener,noreferrer");
-  };
+  const profileUrl = `/profile/${profile.id}`;
 
   return (
-    <Link
-      to={`/profile/${profile.id}`}
+    <LinkRow
+      as="div"
+      to={profileUrl}
       data-testid="member-card"
       data-profile-name={profile.name || ""}
-      className="card surface surface-interactive"
+      className="card surface"
     >
       <div className="card-body">
         <h2 className="card-title">
-          {profile.name || t("common.unnamed")}
+          <Link to={profileUrl} className="link link-hover">
+            {profile.name || t("common.unnamed")}
+          </Link>
           {profile.callsign && <CallsignBadge callsign={profile.callsign} />}
         </h2>
         {profile.roles && profile.roles.length > 0 && (
@@ -78,17 +66,14 @@ function ProfileTile({ profile }: { profile: MemberProfile }) {
           </p>
         )}
         {profile.url && (
-          <span
-            className="link link-accent text-xs mt-1 inline-block truncate cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            role="link"
-            tabIndex={0}
-            onClick={openUrl}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") openUrl(e);
-            }}
+          <a
+            href={profile.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="link link-accent text-xs mt-1 inline-block truncate"
           >
             {profile.url}
-          </span>
+          </a>
         )}
         {(profile.node_count ?? 0) > 0 && (
           <span className="text-sm opacity-70">
@@ -102,28 +87,21 @@ function ProfileTile({ profile }: { profile: MemberProfile }) {
             {profile.adopted_nodes.map((node) => {
               const label = resolveNodeName(node);
               return (
-                <span
+                <Link
                   key={node.public_key}
-                  className="badge badge-secondary badge-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  role="button"
+                  to={`/nodes/${node.public_key}`}
+                  className="badge badge-secondary badge-sm"
                   data-testid="member-node-badge"
                   data-node-key={node.public_key}
-                  tabIndex={0}
-                  onClick={(e) => openNode(e, node.public_key)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      openNode(e, node.public_key);
-                    }
-                  }}
                 >
                   {label}
-                </span>
+                </Link>
               );
             })}
           </div>
         )}
       </div>
-    </Link>
+    </LinkRow>
   );
 }
 

@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useAppConfig } from "@/context/AppConfigContext";
 import { apiGet } from "@/utils/api";
@@ -9,6 +8,7 @@ import { useFormatDateTime } from "@/utils/format";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { IconAdvertisements } from "@/components/icons";
 import { Pagination } from "@/components/Pagination";
 import {
@@ -28,7 +28,10 @@ import {
 } from "@/components/ObserverBadges";
 import { RouteTypeBadge } from "@/components/RouteTypeBadge";
 import { Loading } from "@/components/Alerts";
+import { LinkRow } from "@/components/LinkRow";
+import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
+import { PacketTime } from "@/components/PacketTime";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, EmptyRow } from "@/components/EmptyState";
 
@@ -70,7 +73,6 @@ interface ListResponse<T> {
 
 export function Advertisements() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const config = useAppConfig();
   const { formatDateTime, formatDateTimeShort } = useFormatDateTime();
@@ -90,7 +92,7 @@ export function Advertisements() {
 
   const observerFilter = useObserverFilter("/advertisements");
   const { observedBy } = observerFilter;
-  const [filterOpen, setFilterOpen] = useState(
+  const filterPanel = useFilterPanel(
     search !== "" ||
       (config.oidc_enabled && adoptedBy !== "") ||
       routeType !== "flood,transport_flood",
@@ -99,7 +101,8 @@ export function Advertisements() {
   const { paused, toggle, intervalSeconds, refetchInterval } =
     useAutoRefresh();
 
-  const { data, error: queryError } = useQuery({
+  const { data, error: queryError, isPlaceholderData } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: qk.advertisements.list({
       limit,
       offset,
@@ -195,11 +198,11 @@ export function Advertisements() {
         total={total}
         error={error}
         autoRefresh={{ paused, onToggle: toggle, intervalSeconds }}
-        filterToggle={{ open: filterOpen, onChange: () => setFilterOpen((o) => !o) }}
+        filterToggle={filterPanel}
         feedHref={features.feeds !== false ? "/feeds/adverts.xml" : undefined}
       />
 
-      {filterOpen && (
+      {filterPanel.open && (
         <div className="mb-4">
           <FilterForm basePath="/advertisements">
             <FilterField label={t("common.search")}>
@@ -256,9 +259,9 @@ export function Advertisements() {
       <ObserverFilter {...observerFilter.filter} />
 
       {items === null ? (
-        <Loading />
+        !error && <Loading />
       ) : (
-        <>
+        <ListResults stale={isPlaceholderData}>
           <MobileSortSelect
             currentSort={sort}
             currentOrder={order}
@@ -298,19 +301,17 @@ export function Advertisements() {
                     ? `/packets/hash/${ad.packet_hash}`
                     : null;
                 return (
-                  <div
+                  <LinkRow
+                    as="div"
                     key={`${ad.public_key}-${ad.received_at}-${idx}`}
-                    className={`card surface block ${detailUrl ? "surface-interactive cursor-pointer" : ""}`}
-                    onClick={
-                      detailUrl ? () => navigate(detailUrl) : undefined
-                    }
+                    className="card surface"
+                    to={detailUrl}
                   >
                     <div className="card-body p-3">
                       <div className="flex items-center justify-between gap-2">
                         <Link
                           to={`/nodes/${ad.public_key}`}
                           className="min-w-0"
-                          onClick={(e) => e.stopPropagation()}
                         >
                           <NodeDisplay
                             name={adName}
@@ -322,7 +323,9 @@ export function Advertisements() {
                         </Link>
                         <div className="text-right flex-shrink-0">
                           <div className="text-xs opacity-60">
-                            {formatDateTimeShort(ad.received_at)}
+                            <PacketTime to={detailUrl}>
+                              {formatDateTimeShort(ad.received_at)}
+                            </PacketTime>
                           </div>
                           <div className="flex items-center justify-end gap-1">
                             <RouteTypeBadge
@@ -333,7 +336,7 @@ export function Advertisements() {
                         </div>
                       </div>
                     </div>
-                  </div>
+                  </LinkRow>
                 );
               })
             )}
@@ -383,19 +386,15 @@ export function Advertisements() {
                         ? `/packets/hash/${ad.packet_hash}`
                         : null;
                     return (
-                      <tr
+                      <LinkRow
                         key={`${ad.public_key}-${ad.received_at}-${idx}`}
                         data-testid="list-row"
-                        className={detailUrl ? "hover cursor-pointer" : ""}
-                        onClick={
-                          detailUrl ? () => navigate(detailUrl) : undefined
-                        }
+                        to={detailUrl}
                       >
                         <td>
                           <Link
                             to={`/nodes/${ad.public_key}`}
                             className="link link-hover"
-                            onClick={(e) => e.stopPropagation()}
                           >
                             <NodeDisplay
                               name={adName}
@@ -413,10 +412,12 @@ export function Advertisements() {
                           <RouteTypeBadge routeType={ad.route_type ?? null} />
                         </td>
                         <td className="text-sm whitespace-nowrap">
-                          {formatDateTime(ad.received_at)}
+                          <PacketTime to={detailUrl}>
+                            {formatDateTime(ad.received_at)}
+                          </PacketTime>
                         </td>
                         <td>{renderReceivers(ad, "desktop")}</td>
-                      </tr>
+                      </LinkRow>
                     );
                   })
                 )}
@@ -430,7 +431,7 @@ export function Advertisements() {
             basePath="/advertisements"
             params={paginationParams}
           />
-        </>
+        </ListResults>
       )}
     </>
   );

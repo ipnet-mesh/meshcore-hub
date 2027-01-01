@@ -31,11 +31,14 @@ _ROUTE_TYPE_MAP: dict[int, str] = {
 def _extract_source_pubkey_prefix(
     decoded_packet: Optional[dict[str, Any]],
 ) -> Optional[str]:
-    """Derive a 12-char sender prefix from the decoder sourceHash/senderPublicKey."""
+    """Derive a 12-char sender prefix from the decoder output.
+
+    Adverts carry the sender as ``publicKey``.
+    """
     decoded = LetsMeshNormalizer._extract_letsmesh_decoder_payload(decoded_packet)
     if not decoded:
         return None
-    for key in ("sourceHash", "senderPublicKey"):
+    for key in ("sourceHash", "senderPublicKey", "publicKey"):
         prefix = LetsMeshNormalizer._normalize_pubkey_prefix(decoded.get(key))
         if prefix:
             return prefix

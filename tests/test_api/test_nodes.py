@@ -284,6 +284,16 @@ class TestGetNode:
         data = response.json()
         assert data["public_key"] == sample_node.public_key
 
+    def test_node_lookups_ignore_case(self, client_no_auth, api_db_session):
+        """Path hashes and message prefixes are shown in uppercase."""
+        key = "ab" * 32
+        api_db_session.add(Node(public_key=key))
+        api_db_session.commit()
+        for path in ("prefix/ABAB", key.upper()):
+            response = client_no_auth.get(f"/api/v1/nodes/{path}")
+            assert response.status_code == 200
+            assert response.json()["public_key"] == key
+
     def test_get_node_by_single_char_prefix(self, client_no_auth, sample_node):
         """Test getting a node by single character prefix."""
         prefix = sample_node.public_key[0]

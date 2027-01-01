@@ -158,6 +158,7 @@
     "chat": "Chat",
     "repeater": "Repeater",
     "companion": "Companion",
+    "sensor": "Sensor",
     "room": "Room Server",
     "unknown": "Unknown"
   },
@@ -182,6 +183,7 @@
     "routes_empty": "No routes configured yet."
   },
   "nodes": {
+    "filter_key_prefix": "Key prefix",
     "observers_only": "Observers only",
     "scan_to_add": "Scan to add as contact",
     "ownership": "Ownership",

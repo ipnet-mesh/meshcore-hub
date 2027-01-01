@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 
@@ -9,6 +9,7 @@ import { qk } from "@/utils/queryKeys";
 import { useFormatDateTime } from "@/utils/format";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { Pagination } from "@/components/Pagination";
 import { IconNodes } from "@/components/icons";
 import {
@@ -25,6 +26,7 @@ import {
 import { NodeDisplay, NodeLink } from "@/components/NodeDisplay";
 import { CopyableValue } from "@/components/CopyableValue";
 import { Loading } from "@/components/Alerts";
+import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, EmptyRow } from "@/components/EmptyState";
@@ -92,7 +94,7 @@ export function Nodes() {
     observersOnly ||
     (config.oidc_enabled && adoptedBy !== "");
 
-  const [filterOpen, setFilterOpen] = useState(hasActiveFilters);
+  const filterPanel = useFilterPanel(hasActiveFilters);
 
   const oidcEnabled = config.oidc_enabled;
   const operatorRole = config.role_names?.operator || "operator";
@@ -102,9 +104,10 @@ export function Nodes() {
 
   const {
     data,
-    isLoading: loading,
+    isPlaceholderData,
     error: queryError,
   } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: qk.nodes.list({
       limit,
       offset,
@@ -254,8 +257,6 @@ export function Nodes() {
       })
     );
 
-  if (loading) return <Loading />;
-
   return (
     <div>
       <PageHeader title={t("entities.nodes")} icon={IconNodes} />
@@ -264,21 +265,15 @@ export function Nodes() {
         total={total}
         error={error}
         autoRefresh={{ paused, onToggle: toggle, intervalSeconds }}
-        filterToggle={{
-          open: filterOpen,
-          onChange: () => setFilterOpen((open) => !open),
-        }}
+        filterToggle={filterPanel}
         feedHref={
           (config.features ?? {}).feeds !== false ? "/feeds/nodes.xml" : undefined
         }
       />
 
-      {filterOpen && (
+      {filterPanel.open && (
         <div className="mb-4">
-          <FilterForm
-            key={`filters-${search}-${advType}-${adoptedBy}-${pubkeyPrefix}-${observersOnly}`}
-            basePath="/nodes"
-          >
+          <FilterForm basePath="/nodes">
             <FilterField label={t("common.search")}>
               <input
                 type="text"
@@ -299,7 +294,18 @@ export function Nodes() {
                   { value: "repeater", label: t("node_types.repeater") },
                   { value: "companion", label: t("node_types.companion") },
                   { value: "room", label: t("node_types.room") },
+                  { value: "sensor", label: t("node_types.sensor") },
                 ]}
+              />
+            </FilterField>
+            <FilterField label={t("nodes.filter_key_prefix")}>
+              <input
+                type="text"
+                name="pubkey_prefix"
+                defaultValue={pubkeyPrefix}
+                placeholder="A1FA"
+                pattern="[0-9A-Fa-f]{1,64}"
+                className="input input-sm w-32 font-mono"
               />
             </FilterField>
             <FilterField label={t("common.filter_observer_label")}>
@@ -333,72 +339,78 @@ export function Nodes() {
         </div>
       )}
 
-      <MobileSortSelect
-        currentSort={sort}
-        currentOrder={order}
-        basePath="/nodes"
-        params={headerParams}
-        options={[
-          { value: "last_seen:desc", label: t("nodes.sort.last_seen_newest") },
-          { value: "last_seen:asc", label: t("nodes.sort.last_seen_oldest") },
-          { value: "name:asc", label: t("nodes.sort.name_az") },
-          { value: "name:desc", label: t("nodes.sort.name_za") },
-          { value: "public_key:asc", label: t("nodes.sort.key_asc") },
-          { value: "public_key:desc", label: t("nodes.sort.key_desc") },
-        ]}
-      />
+      {!data ? (
+        !error && <Loading />
+      ) : (
+        <ListResults stale={isPlaceholderData}>
+          <MobileSortSelect
+            currentSort={sort}
+            currentOrder={order}
+            basePath="/nodes"
+            params={headerParams}
+            options={[
+              { value: "last_seen:desc", label: t("nodes.sort.last_seen_newest") },
+              { value: "last_seen:asc", label: t("nodes.sort.last_seen_oldest") },
+              { value: "name:asc", label: t("nodes.sort.name_az") },
+              { value: "name:desc", label: t("nodes.sort.name_za") },
+              { value: "public_key:asc", label: t("nodes.sort.key_asc") },
+              { value: "public_key:desc", label: t("nodes.sort.key_desc") },
+            ]}
+          />
 
-      <div className="lg:hidden space-y-3">{mobileCards}</div>
+          <div className="lg:hidden space-y-3">{mobileCards}</div>
 
-      <div className="hidden lg:block overflow-x-auto surface">
-        <table className="table">
-          <thead>
-            <tr>
-              <SortableTableHeader
-                label={t("entities.node")}
-                sortKey="name"
-                currentSort={sort}
-                currentOrder={order}
-                basePath="/nodes"
-                params={headerParams}
-              />
-              <SortableTableHeader
-                label={t("common.public_key")}
-                sortKey="public_key"
-                currentSort={sort}
-                currentOrder={order}
-                basePath="/nodes"
-                params={headerParams}
-              />
-              <SortableTableHeader
-                label={t("common.last_seen")}
-                sortKey="last_seen"
-                currentSort={sort}
-                currentOrder={order}
-                basePath="/nodes"
-                params={headerParams}
-              />
-            </tr>
-          </thead>
-          <tbody>{tableRows}</tbody>
-        </table>
-      </div>
+          <div className="hidden lg:block overflow-x-auto surface">
+            <table className="table">
+              <thead>
+                <tr>
+                  <SortableTableHeader
+                    label={t("entities.node")}
+                    sortKey="name"
+                    currentSort={sort}
+                    currentOrder={order}
+                    basePath="/nodes"
+                    params={headerParams}
+                  />
+                  <SortableTableHeader
+                    label={t("common.public_key")}
+                    sortKey="public_key"
+                    currentSort={sort}
+                    currentOrder={order}
+                    basePath="/nodes"
+                    params={headerParams}
+                  />
+                  <SortableTableHeader
+                    label={t("common.last_seen")}
+                    sortKey="last_seen"
+                    currentSort={sort}
+                    currentOrder={order}
+                    basePath="/nodes"
+                    params={headerParams}
+                  />
+                </tr>
+              </thead>
+              <tbody>{tableRows}</tbody>
+            </table>
+          </div>
 
-      <Pagination
-        page={page}
-        totalPages={totalPages}
-        basePath="/nodes"
-        params={{
-          search,
-          adv_type: advType,
-          adopted_by: adoptedBy,
-          pubkey_prefix: pubkeyPrefix,
-          observer: observersOnly ? "true" : "",
-          limit: String(limit),
-          sort,
-          order,
-        }}
-      />
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/nodes"
+            params={{
+              search,
+              adv_type: advType,
+              adopted_by: adoptedBy,
+              pubkey_prefix: pubkeyPrefix,
+              observer: observersOnly ? "true" : "",
+              limit: String(limit),
+              sort,
+              order,
+            }}
+          />
+        </ListResults>
+      )}
     </div>
   );
 }
