@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 const AUTH_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -37,4 +37,14 @@ export async function countApiCalls(
   await page.waitForTimeout(durationMs);
   page.off("request", onRequest);
   return count;
+}
+
+/** Open the observer filter, leaving it open if it already is. */
+export async function openObserverFilter(page: Page): Promise<Locator> {
+  const panel = page.getByTestId("multi-select-panel");
+  if (!(await panel.isVisible())) {
+    await page.getByTestId("multi-select").getByRole("button").first().click();
+  }
+  await expect(panel).toBeVisible();
+  return panel;
 }

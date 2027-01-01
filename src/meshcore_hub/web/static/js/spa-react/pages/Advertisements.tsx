@@ -23,7 +23,7 @@ import { MobileSortSelect, SortableTableHeader } from "@/components/SortableTabl
 import { NodeDisplay } from "@/components/NodeDisplay";
 import { CopyableValue } from "@/components/CopyableValue";
 import {
-  ObserverFilterBadges,
+  ObserverFilter,
   ObserverIcons,
 } from "@/components/ObserverBadges";
 import { RouteTypeBadge } from "@/components/RouteTypeBadge";
@@ -253,7 +253,7 @@ export function Advertisements() {
         </div>
       )}
 
-      <ObserverFilterBadges {...observerFilter.badges} />
+      <ObserverFilter {...observerFilter.filter} />
 
       {items === null ? (
         <Loading />

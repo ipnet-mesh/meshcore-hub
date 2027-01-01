@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ObserverFilterBadges } from "@/components/ObserverBadges";
+import { ObserverFilter } from "@/components/ObserverBadges";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import * as api from "@/utils/api";
@@ -20,14 +20,15 @@ const NODES = {
 };
 
 function Probe() {
-  const { badges, observedBy, ready } = useObserverFilter("/messages");
+  const { filter, observedBy, ready } = useObserverFilter("/messages");
   return (
     <>
-      <ObserverFilterBadges {...badges} />
+      <ObserverFilter {...filter} />
       <output>{ready ? (observedBy?.join() ?? "everyone") : "waiting"}</output>
     </>
   );
 }
+const openFilter = async () => fireEvent.click(await screen.findByRole("button"));
 const result = () => screen.getByRole("status").textContent;
 
 describe("useObserverFilter", () => {
@@ -38,10 +39,10 @@ describe("useObserverFilter", () => {
 
   it("offers every observer by name and defaults to all", async () => {
     renderWithProviders(<Probe />);
-    await screen.findByText("Tagged");
+    await openFilter();
     const names = screen
-      .getAllByTestId("observer-filter")
-      .map((badge) => badge.textContent);
+      .getAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent);
     expect(names).toHaveLength(3);
     expect(names).toEqual(expect.arrayContaining(["Tagged", "Zulu"]));
     expect(names[0]).toMatch(/^cccc/);
@@ -50,14 +51,16 @@ describe("useObserverFilter", () => {
 
   it("remembers one or more observers between visits", async () => {
     const { unmount } = renderWithProviders(<Probe />);
-    fireEvent.click(await screen.findByText("Zulu"));
-    fireEvent.click(screen.getByText("Tagged"));
+    await openFilter();
+    fireEvent.click(screen.getByLabelText("Zulu"));
+    fireEvent.click(screen.getByLabelText("Tagged"));
     expect(result()).toBe("aaa,bbb");
     unmount();
 
     renderWithProviders(<Probe />);
     await waitFor(() => expect(result()).toBe("aaa,bbb"));
-    fireEvent.click(screen.getByTestId("observer-all"));
+    await openFilter();
+    fireEvent.click(screen.getByText("common.clear"));
     expect(result()).toBe("everyone");
   });
 
@@ -80,9 +83,10 @@ describe("useObserverFilter", () => {
     });
     vi.spyOn(api, "apiGet").mockResolvedValue(withCodes(["STN", "NWI", null]));
     const { unmount } = renderWithProviders(<Probe />);
-    fireEvent.click(await screen.findByText("STN"));
+    await openFilter();
+    fireEvent.click(screen.getByLabelText("STN"));
     expect(result()).toBe("k0");
-    fireEvent.click(screen.getByText("N2"));
+    fireEvent.click(screen.getByLabelText("N2"));
     expect(result()).toBe("k0,k2");
     unmount();
 
@@ -93,7 +97,7 @@ describe("useObserverFilter", () => {
     await waitFor(() => expect(result()).toBe("k0,k2,k3"));
   });
 
-  it("ignores a remembered code that only hidden badges could clear", async () => {
+  it("ignores a remembered code that can no longer be unticked", async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(["iata:STN"]));
     vi.spyOn(api, "apiGet").mockResolvedValue({
       items: [
