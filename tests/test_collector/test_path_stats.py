@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import delete, func, select
 
+from meshcore_hub.collector import path_stats
 from meshcore_hub.collector.path_stats import run_path_stats
 from meshcore_hub.common.models import (
     Node,
@@ -300,3 +301,45 @@ def test_unmatched_and_unknown_hashes_record_observers(db_manager, relays):
         ("AA", True, frozenset({second})): 1,
         ("CC", False, frozenset({second})): 1,
     }
+
+
+@pytest.mark.parametrize("deleted", ["near", "observer"])
+def test_node_deleted_mid_pass_does_not_lose_the_day(
+    db_manager, relays, monkeypatch, deleted
+):
+    """Node cleanup also runs at startup, so it overlaps the first pass."""
+    _receive(db_manager, "p1", ["AA"], observer=relays["observer"])
+    credit_nodes = path_stats._credit_nodes
+
+    def credit_then_delete(session, day):
+        traffic = credit_nodes(session, day)
+        with db_manager.session_scope() as other:
+            other.execute(delete(Node).where(Node.id == relays[deleted]))
+        return traffic
+
+    monkeypatch.setattr(path_stats, "_credit_nodes", credit_then_delete)
+    run_path_stats(db_manager, 2, now=_NOW)
+
+    assert set(_hops(db_manager)) == {TOTAL_HASH, "AA"}
+    expected = {} if deleted == "near" else {relays["near"]: (1, 1)}
+    assert _credits(db_manager) == expected
+
+
+def test_replaced_node_is_not_credited_by_its_old_id(db_manager, relays):
+    """A node can be cleaned up, then return with the same key but a new id."""
+    _receive(db_manager, "p1", ["AA11"], observer=relays["observer"])
+    run_path_stats(db_manager, 2, now=_NOW)
+    with db_manager.session_scope() as session:
+        old = session.get(Node, relays["near"])
+        same = {
+            k: getattr(old, k)
+            for k in ("public_key", "adv_type", "lat", "lon", "last_seen")
+        }
+        session.delete(old)
+        session.flush()
+        new = Node(**same)
+        session.add(new)
+        session.flush()
+        new_id = new.id
+    run_path_stats(db_manager, 2, now=_NOW)
+    assert _credits(db_manager) == {new_id: (1, 0)}
