@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Nodes } from "@/pages/Nodes";
@@ -46,6 +46,22 @@ describe("Nodes", () => {
     expect(
       screen.getByRole("heading", { name: "entities.nodes" }).querySelector("svg"),
     ).not.toBeNull();
+  });
+
+  it("can show observers only", async () => {
+    mockNodesApi();
+    renderWithProviders(<Nodes />);
+    await screen.findAllByText("TestNode");
+    fireEvent.click(document.querySelector("#filter-toggle")!);
+    fireEvent.click(screen.getByTestId("observers-only"));
+    await waitFor(() => {
+      expect(api.apiGet).toHaveBeenLastCalledWith(
+        "/api/v1/nodes",
+        expect.objectContaining({ observer: true }),
+        expect.anything(),
+      );
+    });
+    expect(await screen.findByTestId("observers-only")).toBeChecked();
   });
 
   it("shows an error alert on fetch failure", async () => {

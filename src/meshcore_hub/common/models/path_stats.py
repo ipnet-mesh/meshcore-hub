@@ -15,6 +15,7 @@ import datetime as dt
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     Float,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from meshcore_hub.common.models.base import Base, TimestampMixin, UUIDMixin
@@ -58,11 +60,15 @@ class PathHopDaily(Base, UUIDMixin, TimestampMixin):
 
 
 class PathNodeDaily(Base, UUIDMixin, TimestampMixin):
-    """Packets credited to one node, by exact hash or path inference."""
+    """Packets credited to one node, by exact hash or path inference.
+
+    One row per set of observers that heard the packets through the node. Every
+    packet is in exactly one row, so summing any of them never counts it twice.
+    """
 
     __tablename__ = "path_node_daily"
     __table_args__ = (
-        UniqueConstraint("date", "node_id", name="uq_path_node_daily_date_node"),
+        Index("ix_path_node_daily_date_node_id", "date", "node_id"),
         Index("ix_path_node_daily_node_id", "node_id"),
     )
 
@@ -71,8 +77,33 @@ class PathNodeDaily(Base, UUIDMixin, TimestampMixin):
         ForeignKey("nodes.id", ondelete="CASCADE"), nullable=False
     )
     packet_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # NULL on days summarised before observers were recorded.
+    observer_ids: Mapped[Optional[list[str]]] = mapped_column(
+        ARRAY(String(36)), nullable=True
+    )
     # The part of packet_count that rests on inference alone.
     inferred_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    last_seen: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class PathHashObserverDaily(Base, UUIDMixin, TimestampMixin):
+    """Packets per path hash and observer set, for what nodes are not credited with.
+
+    ``unmatched`` rows count packets whose hash was ambiguous to those
+    observers. The others count every packet heard, for unknown hashes. Both
+    kinds have day totals under ``TOTAL_HASH``.
+    """
+
+    __tablename__ = "path_hash_observer_daily"
+    __table_args__ = (Index("ix_path_hash_observer_daily_date", "date"),)
+
+    date: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    node_hash: Mapped[str] = mapped_column(String(6), nullable=False)
+    unmatched: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    observer_ids: Mapped[list[str]] = mapped_column(ARRAY(String(36)), nullable=False)
+    packet_count: Mapped[int] = mapped_column(Integer, nullable=False)
     last_seen: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )

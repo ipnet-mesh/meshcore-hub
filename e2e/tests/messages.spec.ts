@@ -90,11 +90,7 @@ test.describe("messages", () => {
     await expectListLoaded(page);
     await expect(page.getByTestId("list-row")).toHaveCount(4);
 
-    const north = page
-      .locator('[data-testid="observer-area"][data-area="North"]')
-      .first();
-    await north.click();
-    await expect(north).toHaveClass(/badge-ghost/);
-    await expect(page.getByTestId("list-row")).toHaveCount(2);
+    await page.getByRole("button", { name: "North Observer 1" }).click();
+    await expect(page.getByTestId("list-row")).toHaveCount(1);
   });
 });

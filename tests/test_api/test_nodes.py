@@ -1,5 +1,7 @@
 """Tests for node API routes."""
 
+from meshcore_hub.common.models import Node
+
 
 class TestListNodes:
     """Tests for GET /nodes endpoint."""
@@ -1006,3 +1008,17 @@ class TestTagValidationAPI:
         )
         assert response.status_code == 200
         assert response.json()["value"] == "true"
+
+
+def test_node_includes_observer_area_code(client_no_auth, api_db_session):
+    """The dashboard groups observers by the code they report under."""
+    api_db_session.add_all(
+        [
+            Node(public_key="a1" * 32, is_observer=True, iata="STN"),
+            Node(public_key="a2" * 32, is_observer=True),
+        ]
+    )
+    api_db_session.commit()
+    items = client_no_auth.get("/api/v1/nodes", params={"observer": True}).json()
+    codes = {n["public_key"][:2]: n["iata"] for n in items["items"]}
+    assert codes == {"a1": "STN", "a2": None}

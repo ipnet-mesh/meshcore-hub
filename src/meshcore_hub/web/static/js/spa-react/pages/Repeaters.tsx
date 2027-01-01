@@ -12,11 +12,13 @@ import {
   FilterSelect,
 } from "@/components/FilterForm";
 import { ListToolbar } from "@/components/ListToolbar";
+import { ObserverFilterBadges } from "@/components/ObserverBadges";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { PathStatusBadge } from "@/components/PathStatusBadge";
 import { IconRepeater } from "@/components/icons";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiGet } from "@/utils/api";
 import { formatNumber, formatRelativeTime } from "@/utils/format";
@@ -63,6 +65,19 @@ function HashToggle({
         </span>
       </label>
     </FilterField>
+  );
+}
+
+function MatchBadge({ entry }: { entry: RepeaterStats }) {
+  return (
+    <PathStatusBadge
+      status={entry.status}
+      detail={
+        entry.status === "inferred"
+          ? formatPercent(entry.inferred_count / entry.packet_count)
+          : undefined
+      }
+    />
   );
 }
 
@@ -129,6 +144,7 @@ export function Repeaters() {
   const [filterOpen, setFilterOpen] = useState(
     days !== DEFAULT_DAYS || includeAmbiguous || includeUnknown,
   );
+  const observerFilter = useObserverFilter("/repeaters");
   const autoRefresh = useAutoRefresh();
 
   const params = {
@@ -137,9 +153,13 @@ export function Repeaters() {
     include_unknown: includeUnknown,
     limit,
     offset,
+    ...(observerFilter.observedBy && {
+      observed_by: observerFilter.observedBy,
+    }),
   };
   const { data, error } = useQuery({
     queryKey: qk.topology.repeaters(params),
+    enabled: observerFilter.ready,
     queryFn: ({ signal }) =>
       apiGet<RepeaterList>("/api/v1/topology/repeaters", params, { signal }),
     refetchInterval: autoRefresh.refetchInterval,
@@ -194,6 +214,8 @@ export function Repeaters() {
 
       <p className="text-sm opacity-70 mb-4">{t("topology.repeaters_intro")}</p>
 
+      <ObserverFilterBadges {...observerFilter.badges} />
+
       {!data ? (
         !error && <Loading />
       ) : (
@@ -213,7 +235,7 @@ export function Repeaters() {
                 <tr>
                   <th>#</th>
                   <th>{t("node_types.repeater")}</th>
-                  <th>{t("topology.match")}</th>
+                  <th className="hidden sm:table-cell">{t("topology.match")}</th>
                   <th className="text-right">{t("entities.packets")}</th>
                   <th className="text-right" title={t("topology.share_help")}>
                     {t("topology.share")}
@@ -238,18 +260,12 @@ export function Repeaters() {
                       <td className="opacity-70">{offset + index + 1}</td>
                       <td>
                         <RepeaterIdentity entry={entry} />
+                        <div className="sm:hidden mt-1">
+                          <MatchBadge entry={entry} />
+                        </div>
                       </td>
-                      <td>
-                        <PathStatusBadge
-                          status={entry.status}
-                          detail={
-                            entry.status === "inferred"
-                              ? formatPercent(
-                                  entry.inferred_count / entry.packet_count,
-                                )
-                              : undefined
-                          }
-                        />
+                      <td className="hidden sm:table-cell">
+                        <MatchBadge entry={entry} />
                       </td>
                       <td className="text-right">
                         {/* A shared hash would list other repeaters' packets. */}

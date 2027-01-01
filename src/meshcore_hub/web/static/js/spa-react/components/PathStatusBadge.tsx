@@ -19,7 +19,7 @@ export function PathStatusBadge({
   const { t } = useTranslation();
   return (
     <span
-      className={`badge badge-sm ${BADGE_CLASS[status]}`}
+      className={`badge badge-sm whitespace-nowrap ${BADGE_CLASS[status]}`}
       title={t(`topology.status_help.${status}`)}
     >
       {t(`topology.status.${status}`)}

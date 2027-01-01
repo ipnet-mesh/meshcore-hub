@@ -10,6 +10,7 @@ from meshcore_hub.common.models import (
     NodeTag,
     ObserverLinkDaily,
     PacketPathHop,
+    PathHashObserverDaily,
     PathHopDaily,
     PathLinkDaily,
     PathNodeDaily,
@@ -18,6 +19,7 @@ from meshcore_hub.common.models import (
 from meshcore_hub.common.models.path_stats import TOTAL_HASH
 
 NOW = datetime.now(timezone.utc)
+OBS2 = "ef".ljust(64, "0")
 A, B, C1, C2, OBS = (p.ljust(64, "0") for p in ("aa", "bb", "cc11", "cc22", "ee"))
 
 
@@ -153,6 +155,97 @@ def test_days_without_node_credits_do_not_dilute(
     body = client_no_auth.get("/api/v1/topology/repeaters").json()
     assert body["total_packets"] == 20
     assert body["items"][0]["daily_average"] == 15
+
+
+@pytest.fixture
+def heard_by(api_db_session, topology):
+    """Two observers: both hear 4 packets via Alpha, and some only one hears."""
+    other = Node(public_key=OBS2, name="Obs 2", adv_type="companion")
+    api_db_session.add(other)
+    api_db_session.flush()
+    first, second = topology[OBS].id, other.id
+
+    def credit(node, packets, observers, inferred=0):
+        row = _credit(topology[node], packets, inferred)
+        row.observer_ids = observers
+        return row
+
+    def heard(node_hash, packets, observers, unmatched=False, day=NOW):
+        return PathHashObserverDaily(
+            date=day.date(),
+            node_hash=node_hash,
+            unmatched=unmatched,
+            observer_ids=observers,
+            packet_count=packets,
+            last_seen=day,
+        )
+
+    api_db_session.query(PathNodeDaily).delete()
+    api_db_session.add_all(
+        [
+            credit(A, 4, [first, second]),
+            credit(A, 1, [first]),
+            credit(A, 10, [second]),
+            credit(C1, 5, [first], inferred=5),
+            heard(TOTAL_HASH, 4, [first, second]),
+            heard(TOTAL_HASH, 6, [first]),
+            heard(TOTAL_HASH, 10, [second]),
+            heard(TOTAL_HASH, 3, [second], unmatched=True),
+            heard("CC", 3, [second], unmatched=True),
+            heard("DD", 1, [first]),
+            # The second observer heard nothing on this day.
+            heard(TOTAL_HASH, 2, [first], day=NOW - timedelta(days=1)),
+        ]
+    )
+    api_db_session.commit()
+
+
+def _counts(client, *observers, **params):
+    body = client.get(
+        "/api/v1/topology/repeaters", params={"observed_by": observers, **params}
+    ).json()
+    return body, {
+        (i["node"]["name"] if i["node"] else i["hashes"][0]): i["packet_count"]
+        for i in body["items"]
+    }
+
+
+def test_repeaters_filtered_by_observer(client_no_auth, heard_by):
+    assert _counts(client_no_auth)[1] == {"Alpha": 15, "C near": 5}
+
+    body, counts = _counts(client_no_auth, OBS)
+    assert counts == {"C near": 5, "Alpha": 5}
+    assert (body["total_packets"], body["unmatched_packets"]) == (12, 0)
+    assert (body["ambiguous_count"], body["unknown_count"]) == (0, 1)
+
+    body, counts = _counts(client_no_auth, OBS2)
+    assert counts == {"Alpha": 14}
+    assert (body["total_packets"], body["unmatched_packets"]) == (14, 3)
+    assert body["items"][0]["share"] == 1.0
+    assert body["items"][0]["daily_average"] == 7  # Averaged over both days.
+    assert body["items"][0]["hashes"] == ["AA", "AA00"]
+
+
+def test_packets_heard_by_several_observers_count_once(client_no_auth, heard_by):
+    body, counts = _counts(client_no_auth, OBS, OBS2)
+    assert counts == {"Alpha": 15, "C near": 5}
+    assert body["total_packets"] == 22
+
+
+def test_unmatched_hashes_filtered_by_observer(client_no_auth, heard_by):
+    params = {"include_ambiguous": True, "include_unknown": True}
+    assert _counts(client_no_auth, OBS2, **params)[1] == {"Alpha": 14, "CC": 3}
+    assert _counts(client_no_auth, OBS, **params)[1]["DD"] == 1
+
+
+def test_unknown_observer_matches_nothing(client_no_auth, heard_by):
+    body, counts = _counts(client_no_auth, "f" * 64)
+    assert (body["total"], body["total_packets"], counts) == (0, 0, {})
+
+
+def test_node_stats_sum_observer_sets(client_no_auth, heard_by):
+    body = client_no_auth.get(f"/api/v1/topology/nodes/{A}").json()
+    assert (body["packet_count"], body["daily"][-1]["count"]) == (15, 15)
 
 
 def test_empty_database(client_no_auth):

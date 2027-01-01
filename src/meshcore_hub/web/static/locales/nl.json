@@ -93,8 +93,9 @@
     "filter_member_label": "Lid",
     "filter_operator_label": "Operator",
     "filter_observer_label": "Waarnemer",
-    "filter_observer_enable": "Klik om deze waarnemer te tonen",
-    "filter_observer_disable": "Klik om deze waarnemer te verbergen",
+    "filter_observer_all": "Alle",
+    "filter_observer_iata": "Waarnemers die rapporteren onder {{code}}",
+    "iata": "IATA",
     "node_type": "Knooppunttype",
     "show": "Toon",
     "search_placeholder": "Zoek op naam, ID of publieke sleutel...",
@@ -173,6 +174,7 @@
     "routes_empty": "Nog geen routes geconfigureerd."
   },
   "nodes": {
+    "observers_only": "Alleen waarnemers",
     "scan_to_add": "Scan om als contact toe te voegen",
     "ownership": "Eigendom",
     "adopt": "Adopteren",

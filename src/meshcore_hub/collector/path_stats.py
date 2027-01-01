@@ -22,6 +22,7 @@ from meshcore_hub.common.models import (
     Node,
     ObserverLinkDaily,
     PacketPathHop,
+    PathHashObserverDaily,
     PathHopDaily,
     PathLinkDaily,
     PathNodeDaily,
@@ -99,22 +100,53 @@ class _PathCache:
 _path_cache = _PathCache()
 
 
+# Who reported a packet, as bits: bit 0 is set if any reception matched the node
+# exactly, and bit n + 1 if the n-th observer heard it.
+_EXACT = 1
+
+
 @dataclass
-class _NodeTraffic:
-    """Packets credited to one node; the value is whether it was inferred."""
+class _DayTraffic:
+    """One day's packets, keyed by a running number, with who reported them."""
 
-    last_seen: datetime
-    packets: dict[int, bool] = field(default_factory=dict)
+    observer_ids: list[str] = field(default_factory=list)
+    last_heard: list[datetime] = field(default_factory=list)
+    by_node: dict[str, dict[int, int]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(int))
+    )
+    # By hash, with day totals under TOTAL_HASH.
+    heard: dict[str, dict[int, int]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(int))
+    )
+    unmatched: dict[str, dict[int, int]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(int))
+    )
+
+    def by_observers(self, packets: dict[int, int]) -> list[dict[str, Any]]:
+        """Summarise *packets* into one row per distinct set of observers."""
+        rows: dict[int, dict[str, Any]] = {}
+        for packet, bits in packets.items():
+            heard = self.last_heard[packet]
+            row = rows.get(bits >> 1)
+            if row is None:
+                row = rows[bits >> 1] = {
+                    "observer_ids": [
+                        observer_id
+                        for n, observer_id in enumerate(self.observer_ids)
+                        if bits >> (n + 1) & 1
+                    ],
+                    "packet_count": 0,
+                    "inferred_count": 0,
+                    "last_seen": heard,
+                }
+            row["packet_count"] += 1
+            row["inferred_count"] += not bits & _EXACT
+            row["last_seen"] = max(row["last_seen"], heard)
+        return list(rows.values())
 
 
-def _credit_nodes(
-    session: Session, day: date
-) -> tuple[dict[str, _NodeTraffic], dict[str, set[int]]]:
-    """Match every hop of *day* to a node, using whole paths.
-
-    Returns traffic per node id, and unmatched packets per hash with their
-    union under ``TOTAL_HASH``.
-    """
+def _credit_nodes(session: Session, day: date) -> _DayTraffic:
+    """Match every hop of *day* to a node, using whole paths."""
     start = _day_start(day)
     resolver = load_resolver(session, active_since=start - _ACTIVE_WINDOW)
     _path_cache.use(resolver)
@@ -142,27 +174,32 @@ def _credit_nodes(
         execution_options={"yield_per": 5000},
     )
 
+    traffic = _DayTraffic()
     identities: dict[str, int] = {}
-    traffic: dict[str, _NodeTraffic] = {}
-    unmatched: dict[str, set[int]] = defaultdict(set)
+    observer_bits: dict[Optional[str], int] = {None: 0}
     for observer_id, identity, received_at, path in receptions:
         packet = identities.setdefault(identity, len(identities))
+        if packet == len(traffic.last_heard):
+            traffic.last_heard.append(received_at)
+        elif received_at > traffic.last_heard[packet]:
+            traffic.last_heard[packet] = received_at
+        observer_bit = observer_bits.get(observer_id)
+        if observer_bit is None:
+            traffic.observer_ids.append(observer_id)
+            observer_bit = observer_bits[observer_id] = 1 << len(traffic.observer_ids)
+
+        traffic.heard[TOTAL_HASH][packet] |= observer_bit
         hops = _path_cache.resolve(resolver, path, observers.get(observer_id))
         for node_hash, (status, node) in zip(path.split(" "), hops):
-            if status is PathStatus.AMBIGUOUS:
-                unmatched[node_hash].add(packet)
-                unmatched[TOTAL_HASH].add(packet)
-            if node is None:
-                continue
-            entry = traffic.get(node.id)
-            if entry is None:
-                entry = traffic[node.id] = _NodeTraffic(received_at)
-            entry.last_seen = max(entry.last_seen, received_at)
-            # An exact match in any reception outranks an inferred one.
-            entry.packets[packet] = (
-                entry.packets.get(packet, True) and status is PathStatus.INFERRED
-            )
-    return traffic, unmatched
+            if node:
+                exact = _EXACT if status is PathStatus.UNIQUE else 0
+                traffic.by_node[node.id][packet] |= observer_bit | exact
+            elif status is PathStatus.AMBIGUOUS:
+                traffic.unmatched[node_hash][packet] |= observer_bit
+                traffic.unmatched[TOTAL_HASH][packet] |= observer_bit
+            else:
+                traffic.heard[node_hash][packet] |= observer_bit
+    return traffic
 
 
 def summarise_day(session: Session, day: date, now: datetime) -> int:
@@ -222,17 +259,27 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
             select(c.node_hash, *counts).group_by(c.node_hash)
         ).mappings()
     ]
-    traffic, unmatched = _credit_nodes(session, day)
+    traffic = _credit_nodes(session, day)
     for hop_row in hop_rows:
-        hop_row["unmatched_count"] = len(unmatched.get(hop_row["node_hash"], ()))
-    node_rows: list[dict[str, Any]] = [
+        hop_row["unmatched_count"] = len(
+            traffic.unmatched.get(hop_row["node_hash"], ())
+        )
+    node_rows = [
+        {"node_id": node_id, **row}
+        for node_id, seen in traffic.by_node.items()
+        for row in traffic.by_observers(seen)
+    ]
+    hash_rows = [
         {
-            "node_id": node_id,
-            "packet_count": len(entry.packets),
-            "inferred_count": sum(entry.packets.values()),
-            "last_seen": entry.last_seen,
+            "node_hash": node_hash,
+            "unmatched": unmatched,
+            "observer_ids": row["observer_ids"],
+            "packet_count": row["packet_count"],
+            "last_seen": row["last_seen"],
         }
-        for node_id, entry in traffic.items()
+        for unmatched, by_hash in ((False, traffic.heard), (True, traffic.unmatched))
+        for node_hash, seen in by_hash.items()
+        for row in traffic.by_observers(seen)
     ]
     link_rows = [
         dict(row)
@@ -266,6 +313,7 @@ def summarise_day(session: Session, day: date, now: datetime) -> int:
     tables: Sequence[tuple[Any, list[dict[str, Any]]]] = (
         (PathHopDaily, hop_rows),
         (PathNodeDaily, node_rows),
+        (PathHashObserverDaily, hash_rows),
         (PathLinkDaily, link_rows),
         (ObserverLinkDaily, observer_rows),
     )
@@ -288,7 +336,8 @@ def _days_to_summarise(
         for row in session.execute(
             select(PathHopDaily.date, PathHopDaily.created_at).where(
                 PathHopDaily.node_hash == TOTAL_HASH,
-                PathHopDaily.unmatched_count.is_not(None),
+                # Days from before observers were recorded are redone.
+                PathHopDaily.date.in_(select(PathHashObserverDaily.date)),
             )
         )
     }

@@ -3,13 +3,14 @@
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select
 
 from meshcore_hub.collector.path_stats import run_path_stats
 from meshcore_hub.common.models import (
     Node,
     ObserverLinkDaily,
     PacketPathHop,
+    PathHashObserverDaily,
     PathHopDaily,
     PathLinkDaily,
     PathNodeDaily,
@@ -173,12 +174,17 @@ def relays(db_manager):
         return {"observer": observer.id, "near": near.id, "far": far.id}
 
 
-def _credits(db):
+def _credits(db, observer=None):
+    """(packets, inferred) per node, optionally as heard by one observer."""
+    query = select(
+        PathNodeDaily.node_id,
+        func.sum(PathNodeDaily.packet_count),
+        func.sum(PathNodeDaily.inferred_count),
+    ).group_by(PathNodeDaily.node_id)
+    if observer:
+        query = query.where(PathNodeDaily.observer_ids.any(observer))
     with db.session_scope() as session:
-        return {
-            r.node_id: (r.packet_count, r.inferred_count)
-            for r in session.scalars(select(PathNodeDaily))
-        }
+        return {node: (n, inferred) for node, n, inferred in session.execute(query)}
 
 
 def _unmatched(db):
@@ -221,7 +227,7 @@ def test_days_without_node_credits_are_redone(db_manager, relays):
     assert _credits(db_manager) == {}  # Already final, so left alone.
 
     with db_manager.session_scope() as session:
-        session.execute(update(PathHopDaily).values(unmatched_count=None))
+        session.execute(delete(PathHashObserverDaily))
     run_path_stats(db_manager, 2, now=_NOW)
     assert _credits(db_manager) == {relays["near"]: (1, 0)}
 
@@ -235,3 +241,62 @@ def test_resweep_notices_a_changed_repeater(db_manager, relays):
         near.lat, near.lon, far.lat, far.lon = far.lat, far.lon, near.lat, near.lon
     run_path_stats(db_manager, 2, now=_NOW)
     assert _credits(db_manager) == {relays["far"]: (1, 1)}
+
+
+def test_credits_are_split_by_observer_set(db_manager, relays):
+    first = relays["observer"]
+    with db_manager.session_scope() as session:
+        other = Node(public_key="dd" * 32)
+        session.add(other)
+        session.flush()
+        second = other.id
+    near, far = relays["near"], relays["far"]
+    # Both hear p1 through the near repeater; only the second also via the far.
+    _receive(db_manager, "p1", ["AA11"], observer=first)
+    _receive(db_manager, "p1", ["AA11", "AA22"], observer=second)
+    _receive(db_manager, "p2", ["AA11"], observer=second)
+    _receive(db_manager, "p3", ["AA11"])
+    run_path_stats(db_manager, 2, now=_NOW)
+
+    assert _credits(db_manager) == {near: (3, 0), far: (1, 0)}
+    assert _credits(db_manager, first) == {near: (1, 0)}
+    assert _credits(db_manager, second) == {near: (2, 0), far: (1, 0)}
+    with db_manager.session_scope() as session:
+        sets = {
+            frozenset(ids): n
+            for ids, n in session.execute(
+                select(PathNodeDaily.observer_ids, PathNodeDaily.packet_count).where(
+                    PathNodeDaily.node_id == near
+                )
+            )
+        }
+    assert sets == {
+        frozenset({first, second}): 1,
+        frozenset({second}): 1,
+        frozenset(): 1,
+    }
+
+
+def test_unmatched_and_unknown_hashes_record_observers(db_manager, relays):
+    with db_manager.session_scope() as session:
+        unlocated = Node(public_key="dd" * 32)
+        session.add(unlocated)
+        session.flush()
+        second = unlocated.id
+    # Only the located observer can tell the two AA repeaters apart.
+    _receive(db_manager, "p1", ["AA"], observer=relays["observer"])
+    _receive(db_manager, "p1", ["AA"], observer=second)
+    _receive(db_manager, "p2", ["CC"], observer=second)
+    run_path_stats(db_manager, 2, now=_NOW)
+    with db_manager.session_scope() as session:
+        rows = {
+            (r.node_hash, r.unmatched, frozenset(r.observer_ids)): r.packet_count
+            for r in session.scalars(select(PathHashObserverDaily))
+        }
+    assert rows == {
+        (TOTAL_HASH, False, frozenset({relays["observer"], second})): 1,
+        (TOTAL_HASH, False, frozenset({second})): 1,
+        (TOTAL_HASH, True, frozenset({second})): 1,
+        ("AA", True, frozenset({second})): 1,
+        ("CC", False, frozenset({second})): 1,
+    }
