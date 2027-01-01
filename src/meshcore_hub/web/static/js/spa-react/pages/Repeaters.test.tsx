@@ -65,8 +65,12 @@ describe("Repeaters", () => {
       expect.anything(),
     );
 
-    fireEvent.click(await screen.findByText("Observer 2"));
-    fireEvent.click(screen.getByText("Observer 3"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /common.filter_observer_label/ }),
+    );
+    fireEvent.click(screen.getByLabelText("Observer 2"));
+    // Returning to page one must not close the list between picks.
+    fireEvent.click(screen.getByLabelText("Observer 3"));
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { countApiCalls, expectListLoaded, openFilters } from "../utils/helpers";
+import {
+  countApiCalls,
+  expectListLoaded,
+  openFilters,
+  openObserverFilter,
+} from "../utils/helpers";
 
 test.describe("messages", () => {
   test("filter options work", async ({ page }) => {
@@ -90,7 +95,8 @@ test.describe("messages", () => {
     await expectListLoaded(page);
     await expect(page.getByTestId("list-row")).toHaveCount(4);
 
-    await page.getByRole("button", { name: "North Observer 1" }).click();
+    const filter = await openObserverFilter(page);
+    await filter.getByLabel("North Observer 1").check();
     await expect(page.getByTestId("list-row")).toHaveCount(1);
   });
 });

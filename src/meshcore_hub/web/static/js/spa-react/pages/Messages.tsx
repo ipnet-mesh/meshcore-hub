@@ -29,7 +29,7 @@ import {
 } from "@/components/FilterForm";
 import { MobileSortSelect, SortableTableHeader } from "@/components/SortableTable";
 import {
-  ObserverFilterBadges,
+  ObserverFilter,
   ObserverIcons,
 } from "@/components/ObserverBadges";
 import { Loading } from "@/components/Alerts";
@@ -336,7 +336,7 @@ export function Messages() {
         </div>
       )}
 
-      <ObserverFilterBadges {...observerFilter.badges} />
+      <ObserverFilter {...observerFilter.filter} />
 
       {items === null ? (
         <Loading />

@@ -94,6 +94,7 @@
     "filter_operator_label": "Operator",
     "filter_observer_label": "Observer",
     "filter_observer_all": "All",
+    "n_selected": "{{count}} selected",
     "filter_observer_iata": "Observers reporting under {{code}}",
     "iata": "IATA",
     "node_type": "Node Type",

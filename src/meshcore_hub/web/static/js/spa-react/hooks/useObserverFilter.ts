@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
 
-import type { FilterOption } from "@/components/ObserverBadges";
+import type { MultiSelectOption } from "@/components/MultiSelect";
 import { apiGet } from "@/utils/api";
 import { truncateKey } from "@/utils/format";
 import { qk } from "@/utils/queryKeys";
@@ -52,7 +52,7 @@ export function useObserverFilter(basePath: string) {
       apiGet<{ items?: ObserverNode[] }>("/api/v1/nodes", params, { signal }),
   });
 
-  const observers = useMemo<FilterOption[]>(
+  const observers = useMemo<MultiSelectOption[]>(
     () =>
       (data?.items ?? [])
         .map((node) => ({
@@ -68,7 +68,7 @@ export function useObserverFilter(basePath: string) {
     [data],
   );
 
-  const areas = useMemo<FilterOption[]>(() => {
+  const areas = useMemo<MultiSelectOption[]>(() => {
     const codes = new Set(
       (data?.items ?? []).flatMap((node) => (node.iata ? [node.iata] : [])),
     );
@@ -80,7 +80,7 @@ export function useObserverFilter(basePath: string) {
     }));
   }, [data]);
 
-  // An observer or code that no longer exists has no badge to deselect.
+  // An observer or code that no longer exists cannot be deselected.
   const options = [...areas, ...observers];
   const selected = stored.filter((id) => options.some((o) => o.id === id));
   const observedBy = (data?.items ?? [])
@@ -104,8 +104,8 @@ export function useObserverFilter(basePath: string) {
   };
 
   return {
-    /** Props for `ObserverFilterBadges`. */
-    badges: { areas, observers, selected, onChange },
+    /** Props for `ObserverFilter`. */
+    filter: { areas, observers, selected, onChange },
     /** Public keys to filter by; undefined means every observer. */
     observedBy: observedBy.length > 0 ? observedBy : undefined,
     /** False until a remembered selection has been checked. */
