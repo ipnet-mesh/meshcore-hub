@@ -2,6 +2,35 @@
 
 This guide covers upgrading from a previous MeshCore Hub release to the current version. Check the relevant version section below before upgrading.
 
+## v0.22.0
+
+### Repeater insights and map links
+
+On by default and non-breaking. A new **Repeaters** page ranks repeaters by traffic, node pages show relay activity, the map can draw links, and Packets can be filtered by a repeater it passed through. See [topology.md](topology.md).
+
+- Migrations add `nodes.iata` and five empty tables, `path_hop_daily`, `path_node_daily`, `path_hash_observer_daily`, `path_link_daily` and `observer_link_daily`. The collector fills them from captured packets, starting about 15 seconds after it starts and then every 10 minutes. History starts from the raw packets still held (`RAW_PACKET_RETENTION_DAYS`, 2 days by default) and builds from there.
+- Repeaters that share a path hash are told apart by the rest of the path. These matches are marked "Inferred" and some will be wrong.
+- If you ran a build from before the observer filter was added, the existing ranking history is kept, but filtered rankings start from the raw packets still held.
+- Set `FEATURE_TOPOLOGY=false` to hide the UI and `PATH_STATS_INTERVAL_SECONDS=0` to stop the collector work.
+- Other new variables: `PATH_STATS_RETENTION_DAYS` (90) and `PATH_LINK_MAX_KM` (150).
+- The statistics use extra disk space: about 10 MB a day on a mesh with around 110,000 packet receptions a day, or roughly 1 GB at the default retention.
+
+### Observer filters use observer names
+
+Adverts, Messages and Repeaters now list every observer by name instead of grouping them by `area` tag, in one dropdown. With none selected, everything is shown; select one or more to narrow the list. `area` tags are no longer used and can be removed. A choice saved by an older version is not carried over. Nodes also has an "Observers only" filter.
+
+Observers can also be picked by the IATA code in their upload topic (`PACKETCAPTURE_IATA`). A code covers every observer using it and limits the observer list to them; pick observers as well to narrow it further. The code is where packets were heard, not where a repeater is, so one repeater can appear under several codes. Codes appear once observers using at least two different ones have reported since the upgrade. The placeholder `LOC` is ignored.
+
+### Going back to v0.21.0
+
+Back up the database before upgrading. v0.21.0 does not recognise the new database revision, so its `migrate` service fails and the other services do not start. To go back, stop the collector, API and web services, then downgrade **using the v0.22.0 image** before switching `IMAGE_VERSION`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile core run --rm migrate db downgrade --revision a59611449e2a
+```
+
+This deletes the repeater statistics. Nodes, messages and adverts are kept.
+
 ## v0.21.0
 
 ### Identity headers require the admin key
@@ -17,22 +46,6 @@ This guide covers upgrading from a previous MeshCore Hub release to the current 
 Rows recording which observers heard each event were never removed, so the table grew without limit and inactive observers kept their observer flag. They now follow `DATA_RETENTION_DAYS` like the events they belong to.
 
 The first cleanup after upgrading may delete a large backlog. To see the size first, run `meshcore-hub collector cleanup --retention-days <days> --dry-run` inside the collector container.
-
-### Repeater insights and map links
-
-On by default and non-breaking. A new **Repeaters** page ranks repeaters by traffic, node pages show relay activity, the map can draw links, and Packets can be filtered by a repeater it passed through. See [topology.md](topology.md).
-
-- A migration adds five empty tables, `path_hop_daily`, `path_node_daily`, `path_hash_observer_daily`, `path_link_daily` and `observer_link_daily`. The collector fills them from captured packets, starting about 15 seconds after it starts and then every 10 minutes. History starts from the raw packets still held (`RAW_PACKET_RETENTION_DAYS`, 2 days by default) and builds from there.
-- Repeaters that share a path hash are told apart by the rest of the path. These matches are marked "Inferred" and some will be wrong.
-- If you ran a build from before the observer filter was added, the existing ranking history is kept, but filtered rankings start from the raw packets still held.
-- Set `FEATURE_TOPOLOGY=false` to hide the UI and `PATH_STATS_INTERVAL_SECONDS=0` to stop the collector work.
-- Other new variables: `PATH_STATS_RETENTION_DAYS` (90) and `PATH_LINK_MAX_KM` (150).
-
-### Observer filters use observer names
-
-Adverts, Messages and Repeaters now list every observer by name instead of grouping them by `area` tag. With none selected, everything is shown; select one or more to narrow the list. `area` tags are no longer used and can be removed. A choice saved by an older version is not carried over. Nodes also has an "Observers only" filter.
-
-Observers can also be picked by the IATA code in their upload topic (`PACKETCAPTURE_IATA`). A code covers every observer using it, and combines with names as "either". Codes appear once observers using at least two different ones have reported since the upgrade. The placeholder `LOC` is ignored.
 
 ### RSS/Atom feeds for public mesh data
 

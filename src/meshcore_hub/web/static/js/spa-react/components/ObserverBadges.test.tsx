@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   ObserverIcons,
-  ObserverFilterBadges,
+  ObserverFilter,
 } from "@/components/ObserverBadges";
 
 describe("ObserverIcons", () => {
@@ -26,60 +26,44 @@ describe("ObserverIcons", () => {
   });
 });
 
-describe("ObserverFilterBadges", () => {
+describe("ObserverFilter", () => {
   const observers = [
     { id: "aaa", name: "Alpha" },
     { id: "bbb", name: "Bravo" },
   ];
+  const props = { areas: [], observers, selected: [], onChange: () => {} };
 
   it("renders nothing when there is no choice to make", () => {
     const { container } = render(
-      <ObserverFilterBadges
-        areas={[]}
-        observers={observers.slice(0, 1)}
-        selected={[]}
-        onChange={() => {}}
-      />,
+      <ObserverFilter {...props} observers={observers.slice(0, 1)} />,
     );
     expect(container.firstChild).toBeNull();
   });
 
-  it("adds, removes and clears observers", () => {
-    const onChange = vi.fn();
+  it("stays available when a region holds only one observer", () => {
     render(
-      <ObserverFilterBadges
-        areas={[]}
-        observers={observers}
-        selected={["aaa"]}
-        onChange={onChange}
+      <ObserverFilter
+        {...props}
+        areas={[{ id: "iata:STN", name: "STN" }]}
+        observers={observers.slice(0, 1)}
       />,
     );
-    const all = screen.getByTestId("observer-all");
-    const alpha = screen.getByRole("button", { name: "Alpha" });
-    expect(all).toHaveAttribute("aria-pressed", "false");
-    expect(alpha).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(screen.getByRole("button", { name: "Bravo" }));
-    expect(onChange).toHaveBeenLastCalledWith(["aaa", "bbb"]);
-    fireEvent.click(alpha);
-    expect(onChange).toHaveBeenLastCalledWith([]);
-    fireEvent.click(all);
-    expect(onChange).toHaveBeenLastCalledWith([]);
+    expect(screen.getByRole("button")).toBeInTheDocument();
   });
 
-  it("offers area codes when there are any", () => {
-    const onChange = vi.fn();
-    const areas = [
-      { id: "iata:NWI", name: "NWI" },
-      { id: "iata:STN", name: "STN" },
-    ];
-    const props = { observers, selected: ["aaa"], onChange };
-    const { rerender } = render(
-      <ObserverFilterBadges areas={[]} {...props} />,
+  it("groups area codes above observers, when there are any", () => {
+    const { rerender } = render(<ObserverFilter {...props} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(
+      screen.queryByRole("group", { name: "common.filter_observer_region" }),
+    ).toBeNull();
+
+    rerender(
+      <ObserverFilter {...props} areas={[{ id: "iata:STN", name: "STN" }]} />,
     );
-    expect(screen.queryByTestId("observer-iata")).toBeNull();
-    rerender(<ObserverFilterBadges areas={areas} {...props} />);
-    fireEvent.click(screen.getByText("STN"));
-    expect(onChange).toHaveBeenLastCalledWith(["aaa", "iata:STN"]);
+    const names = screen
+      .getAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent);
+    expect(names).toEqual(["STN", "Alpha", "Bravo"]);
   });
 });

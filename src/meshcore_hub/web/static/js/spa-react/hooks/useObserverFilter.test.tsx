@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ObserverFilterBadges } from "@/components/ObserverBadges";
+import { ObserverFilter } from "@/components/ObserverBadges";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import * as api from "@/utils/api";
@@ -20,14 +20,15 @@ const NODES = {
 };
 
 function Probe() {
-  const { badges, observedBy, ready } = useObserverFilter("/messages");
+  const { filter, observedBy, ready } = useObserverFilter("/messages");
   return (
     <>
-      <ObserverFilterBadges {...badges} />
+      <ObserverFilter {...filter} />
       <output>{ready ? (observedBy?.join() ?? "everyone") : "waiting"}</output>
     </>
   );
 }
+const openFilter = async () => fireEvent.click(await screen.findByRole("button"));
 const result = () => screen.getByRole("status").textContent;
 
 describe("useObserverFilter", () => {
@@ -38,10 +39,10 @@ describe("useObserverFilter", () => {
 
   it("offers every observer by name and defaults to all", async () => {
     renderWithProviders(<Probe />);
-    await screen.findByText("Tagged");
+    await openFilter();
     const names = screen
-      .getAllByTestId("observer-filter")
-      .map((badge) => badge.textContent);
+      .getAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent);
     expect(names).toHaveLength(3);
     expect(names).toEqual(expect.arrayContaining(["Tagged", "Zulu"]));
     expect(names[0]).toMatch(/^cccc/);
@@ -50,14 +51,16 @@ describe("useObserverFilter", () => {
 
   it("remembers one or more observers between visits", async () => {
     const { unmount } = renderWithProviders(<Probe />);
-    fireEvent.click(await screen.findByText("Zulu"));
-    fireEvent.click(screen.getByText("Tagged"));
+    await openFilter();
+    fireEvent.click(screen.getByLabelText("Zulu"));
+    fireEvent.click(screen.getByLabelText("Tagged"));
     expect(result()).toBe("aaa,bbb");
     unmount();
 
     renderWithProviders(<Probe />);
     await waitFor(() => expect(result()).toBe("aaa,bbb"));
-    fireEvent.click(screen.getByTestId("observer-all"));
+    await openFilter();
+    fireEvent.click(screen.getByText("common.clear"));
     expect(result()).toBe("everyone");
   });
 
@@ -74,26 +77,55 @@ describe("useObserverFilter", () => {
     expect(result()).toBe("everyone");
   });
 
-  it("combines area codes with named observers, including later arrivals", async () => {
-    const withCodes = (codes: (string | null)[]) => ({
-      items: codes.map((iata, n) => ({ public_key: `k${n}`, name: `N${n}`, iata })),
-    });
-    vi.spyOn(api, "apiGet").mockResolvedValue(withCodes(["STN", "NWI", null]));
-    const { unmount } = renderWithProviders(<Probe />);
-    fireEvent.click(await screen.findByText("STN"));
-    expect(result()).toBe("k0");
-    fireEvent.click(screen.getByText("N2"));
-    expect(result()).toBe("k0,k2");
-    unmount();
+  const withCodes = (codes: (string | null)[]) => ({
+    items: codes.map((iata, n) => ({ public_key: `k${n}`, name: `N${n}`, iata })),
+  });
+  const offered = () =>
+    screen
+      .getAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent);
 
+  it("limits observers to the chosen regions, then narrows to those picked", async () => {
     vi.spyOn(api, "apiGet").mockResolvedValue(
       withCodes(["STN", "NWI", null, "STN"]),
     );
     renderWithProviders(<Probe />);
-    await waitFor(() => expect(result()).toBe("k0,k2,k3"));
+    await openFilter();
+    fireEvent.click(screen.getByLabelText("STN"));
+    expect(offered()).toEqual(["NWI", "STN", "N0", "N3"]);
+    expect(result()).toBe("k0,k3");
+    fireEvent.click(screen.getByLabelText("N3"));
+    expect(result()).toBe("k3");
+    fireEvent.click(screen.getByLabelText("N3"));
+    fireEvent.click(screen.getByLabelText("NWI"));
+    expect(offered()).toEqual(["NWI", "STN", "N0", "N1", "N3"]);
+    expect(result()).toBe("k0,k1,k3");
   });
 
-  it("ignores a remembered code that only hidden badges could clear", async () => {
+  it("unticks observers outside a newly chosen region for good", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue(withCodes(["STN", "NWI", null]));
+    renderWithProviders(<Probe />);
+    await openFilter();
+    for (const name of ["N0", "N1", "N2"]) {
+      fireEvent.click(screen.getByLabelText(name));
+    }
+    fireEvent.click(screen.getByLabelText("STN"));
+    expect(result()).toBe("k0");
+    fireEvent.click(screen.getByLabelText("STN"));
+    expect(result()).toBe("k0");
+    expect(offered()).toHaveLength(5);
+  });
+
+  it("includes observers that join a remembered region later", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["iata:STN"]));
+    vi.spyOn(api, "apiGet").mockResolvedValue(
+      withCodes(["STN", "NWI", null, "STN"]),
+    );
+    renderWithProviders(<Probe />);
+    await waitFor(() => expect(result()).toBe("k0,k3"));
+  });
+
+  it("ignores a remembered code that can no longer be unticked", async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(["iata:STN"]));
     vi.spyOn(api, "apiGet").mockResolvedValue({
       items: [

@@ -12,7 +12,7 @@ import {
   FilterSelect,
 } from "@/components/FilterForm";
 import { ListToolbar } from "@/components/ListToolbar";
-import { ObserverFilterBadges } from "@/components/ObserverBadges";
+import { ObserverFilter } from "@/components/ObserverBadges";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { PathStatusBadge } from "@/components/PathStatusBadge";
@@ -214,7 +214,7 @@ export function Repeaters() {
 
       <p className="text-sm opacity-70 mb-4">{t("topology.repeaters_intro")}</p>
 
-      <ObserverFilterBadges {...observerFilter.badges} />
+      <ObserverFilter {...observerFilter.filter} />
 
       {!data ? (
         !error && <Loading />

@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { expectListLoaded, openFilters } from "../utils/helpers";
+import {
+  expectListLoaded,
+  openFilters,
+  openObserverFilter,
+} from "../utils/helpers";
 
 // Seeded packets all cross A1FA -> B2B0 -> C3C0 (see seed_data.py PATH_HOPS).
 const BRAVO_KEY = "b2b0" + "0".repeat(60);
@@ -32,11 +36,12 @@ test.describe("topology", () => {
     const all = Number(await packets.innerText());
 
     // Half of the seeded filler packets were heard only by South Observer 1.
-    await page.getByRole("button", { name: "North Observer 1" }).click();
+    const filter = await openObserverFilter(page);
+    await filter.getByLabel("North Observer 1").check();
     await expect(packets).toHaveText(String(all - 15));
   });
 
-  test("match badges fit on a narrow screen", async ({ page }) => {
+  test("match badges and observer filter fit on a narrow screen", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/repeaters");
     await expectListLoaded(page);
@@ -58,6 +63,10 @@ test.describe("topology", () => {
         document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+
+    const box = await (await openObserverFilter(page)).boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360);
   });
 
   test("path filter excludes packets that took another route", async ({

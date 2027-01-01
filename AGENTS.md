@@ -139,7 +139,7 @@ Design notes when extending the suite:
 - **Single shared backend:** `workers: 1`, `fullyParallel: false`; routes/profile
   specs are `describe.serial`. `WEB_AUTO_REFRESH_SECONDS=2` makes polling assertable.
 - Selectors rely on purposeful `data-testid`s (theme/auto-refresh toggles, observer
-  filter badges, path-hop badge + popover, route modal fields, nav/hero/member/list
+  multi-select, path-hop badge + popover, route modal fields, nav/hero/member/list
   rows, channel cards/modal, node adoption/tag forms, pagination, sort headers,
   mobile nav) added to the React components.
 
@@ -386,6 +386,10 @@ async def client(db_session):
     async with AsyncClient(app=app, base_url="http://test") as client:
         yield client
 ```
+
+## Releasing
+
+Before a release, follow `.claude/skills/pre-release/SKILL.md` (`/pre-release` in Claude Code). It covers Renovate PRs, migration rehearsal, documentation and final checks, and ends with draft release notes. The maintainer creates the `v*` tag, which publishes the Docker images.
 
 ## Where to find the rest
 

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { countApiCalls, expectListLoaded, openFilters } from "../utils/helpers";
+import {
+  countApiCalls,
+  expectListLoaded,
+  openFilters,
+  openObserverFilter,
+} from "../utils/helpers";
 
 const ALPHA_KEY = "a1fa" + "0".repeat(60);
 
@@ -83,29 +88,34 @@ test.describe("advertisements", () => {
   test("observers filter the list and are remembered", async ({ page }) => {
     await page.goto("/advertisements");
     await expectListLoaded(page);
-    await expect(page.getByTestId("observer-filter")).toHaveCount(4);
     await expect(page.getByTestId("list-row")).toHaveCount(5);
 
-    const north = page.getByRole("button", { name: "North Observer 1" });
-    await north.click();
-    await expect(north).toHaveAttribute("aria-pressed", "true");
+    let filter = await openObserverFilter(page);
+    // Two area codes and four observers.
+    await expect(filter.getByRole("checkbox")).toHaveCount(6);
+    await filter.getByLabel("North Observer 1").check();
     await expect(page.getByTestId("list-row")).toHaveCount(2);
-
-    await page.getByRole("button", { name: "South Observer 2" }).click();
+    await filter.getByLabel("South Observer 2").check();
     await expect(page.getByTestId("list-row")).toHaveCount(3);
 
     await page.reload();
-    await expect(north).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("multi-select")).toContainText("2 selected");
     await expect(page.getByTestId("list-row")).toHaveCount(3);
 
-    // A code covers all its observers, and adds to any picked by name.
-    await page.getByTestId("observer-all").click();
-    await page.getByTestId("observer-iata").filter({ hasText: "STN" }).click();
+    // A code covers all its observers and limits the list to them.
+    filter = await openObserverFilter(page);
+    await filter.getByRole("button", { name: "Clear" }).click();
+    await expect(page.getByTestId("list-row")).toHaveCount(5);
+    await filter.getByLabel("STN").check();
     await expect(page.getByTestId("list-row")).toHaveCount(3);
-    await north.click();
-    await expect(page.getByTestId("list-row")).toHaveCount(5);
+    await expect(filter.getByRole("checkbox")).toHaveCount(4);
+    await expect(filter.getByLabel("North Observer 1")).toHaveCount(0);
 
-    await page.getByTestId("observer-all").click();
-    await expect(page.getByTestId("list-row")).toHaveCount(5);
+    // Picking an observer narrows the region further.
+    await filter.getByLabel("South Observer 2").check();
+    await expect(page.getByTestId("list-row")).toHaveCount(1);
+
+    await page.keyboard.press("Escape");
+    await expect(filter).toBeHidden();
   });
 });

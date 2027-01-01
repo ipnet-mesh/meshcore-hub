@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatNumber, truncateKey, extractFirstEmoji } from "@/utils/format";
+
+import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
+import { formatNumber, truncateKey } from "@/utils/format";
 
 interface Observer {
   tag_name?: string;
@@ -24,113 +25,48 @@ export function ObserverIcons({ observers }: { observers: Observer[] }) {
   );
 }
 
-export interface FilterOption {
-  id: string;
-  name: string;
-}
-
-interface FilterBadgeProps {
-  testId: string;
-  title?: string;
-  on: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}
-
-function FilterBadge({ testId, title, on, onClick, children }: FilterBadgeProps) {
-  return (
-    <button
-      type="button"
-      className={`badge whitespace-nowrap cursor-pointer ${
-        on ? "badge-primary" : "badge-ghost"
-      }`}
-      aria-pressed={on}
-      data-testid={testId}
-      title={title}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}
-
-interface ObserverFilterBadgesProps {
-  /** Area codes; each stands for every observer reporting under it. */
-  areas: FilterOption[];
-  observers: FilterOption[];
+interface ObserverFilterProps {
+  /** Area codes; selecting any limits `observers` to those under them. */
+  areas: MultiSelectOption[];
+  observers: MultiSelectOption[];
   selected: string[];
   onChange: (selected: string[]) => void;
 }
 
-/**
- * Pick any mix of area codes and observers; a match on either is enough and
- * none selected means all.
- */
-export function ObserverFilterBadges({
+/** Pick regions, observers, or observers within the chosen regions. */
+export function ObserverFilter({
   areas,
   observers,
   selected,
   onChange,
-}: ObserverFilterBadgesProps) {
+}: ObserverFilterProps) {
   const { t } = useTranslation();
-  if (observers.length < 2) return null;
-  const toggle = (id: string) =>
-    onChange(
-      selected.includes(id)
-        ? selected.filter((other) => other !== id)
-        : [...selected, id],
-    );
-
+  // A region may hold a single observer, so its codes must stay reachable.
+  if (areas.length === 0 && observers.length < 2) return null;
   return (
-    <div
-      className="space-y-2 mb-4"
-      role="group"
-      aria-label={t("common.filter_observer_label")}
-    >
-      {areas.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="opacity-80 text-sm">{t("common.iata")}:</span>
-          {areas.map(({ id, name }) => (
-            <FilterBadge
-              key={id}
-              testId="observer-iata"
-              title={t("common.filter_observer_iata", { code: name })}
-              on={selected.includes(id)}
-              onClick={() => toggle(id)}
-            >
-              {name}
-            </FilterBadge>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="opacity-80 text-sm">
-          {t("common.filter_observer_label")}:
-        </span>
-        <FilterBadge
-          testId="observer-all"
-          on={selected.length === 0}
-          onClick={() => onChange([])}
-        >
-          {t("common.filter_observer_all")}
-        </FilterBadge>
-        {observers.map(({ id, name }) => {
-          const emoji = extractFirstEmoji(name);
-          const label = emoji ? name.replace(emoji, "").trim() || name : name;
-          return (
-            <FilterBadge
-              key={id}
-              testId="observer-filter"
-              title={`${name} (${truncateKey(id, 8)})`}
-              on={selected.includes(id)}
-              onClick={() => toggle(id)}
-            >
-              {emoji && <span className="mr-1">{emoji}</span>}
-              {label}
-            </FilterBadge>
-          );
-        })}
-      </div>
+    <div className="mb-4">
+      <MultiSelect
+        label={t("common.filter_observer_label")}
+        allLabel={t("common.filter_observer_all")}
+        groups={[
+          {
+            label: t("common.filter_observer_region"),
+            options: areas.map((area) => ({
+              ...area,
+              title: t("common.filter_observer_iata", { code: area.name }),
+            })),
+          },
+          {
+            label: t("common.observers"),
+            options: observers.map((observer) => ({
+              ...observer,
+              title: `${observer.name} (${truncateKey(observer.id, 8)})`,
+            })),
+          },
+        ]}
+        selected={selected}
+        onChange={onChange}
+      />
     </div>
   );
 }
