@@ -4,7 +4,9 @@
 # =============================================================================
 # Stage 1: Frontend - Build Tailwind CSS and vendor static assets
 # =============================================================================
-FROM node:26-slim AS frontend
+# The output is platform-independent, so build it natively: Node can crash under
+# the QEMU emulation used for the arm64 image.
+FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
 
 WORKDIR /app
 
