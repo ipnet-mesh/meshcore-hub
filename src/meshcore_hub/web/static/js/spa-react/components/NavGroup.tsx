@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import { IconChevronDown } from "@/components/icons";
@@ -7,11 +8,12 @@ import { usePopover } from "@/hooks/usePopover";
 
 interface NavGroupProps {
   label: string;
+  icon: ReactNode;
   items: NavItem[];
 }
 
 /** Desktop menu button that opens a list of related pages. */
-export function NavGroup({ label, items }: NavGroupProps) {
+export function NavGroup({ label, icon, items }: NavGroupProps) {
   const { pathname } = useLocation();
   const { open, close, panelId, rootProps, buttonProps } = usePopover();
   const active = items.some(
@@ -25,7 +27,7 @@ export function NavGroup({ label, items }: NavGroupProps) {
         data-testid="nav-group"
         className={active ? "active" : undefined}
       >
-        {label}
+        {icon} {label}
         <IconChevronDown
           className={`h-3 w-3 opacity-60 ${open ? "rotate-180" : ""}`}
         />
