@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Bar, Line } from "react-chartjs-2";
 import { useTranslation } from "react-i18next";
 
+import { useAppConfig } from "@/context/AppConfigContext";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import {
   buildActivityChart,
@@ -10,11 +11,14 @@ import {
   buildRouteDetailStrip,
   buildRoutesTrend,
   buildStackedBar,
+  buildStatsTrend,
   type ActivitySeries,
   type BreakdownBucket,
   type RouteHistory,
   type RouteOverviewEntry,
+  type TrendSeries,
 } from "@/utils/charts";
+import type { Trend, TrendPoint } from "@/utils/stats";
 
 function ChartFrame({
   className,
@@ -64,6 +68,32 @@ export function TrendLineChart({
 }) {
   useThemeColors();
   const cfg = buildLineChart(data, label, borderColor, backgroundColor, fill, compact);
+  return (
+    <ChartFrame className={className}>
+      {cfg && <Line data={cfg.data} options={cfg.options} />}
+    </ChartFrame>
+  );
+}
+
+export function StatsTrendChart({
+  trend,
+  series,
+  compact = false,
+  onPick,
+  className = "h-32",
+}: {
+  /** Decides the dates; each series has a point for each of them. */
+  trend: Trend;
+  series: TrendSeries[];
+  compact?: boolean;
+  /** Called with a point that was clicked, if its events are still held. */
+  onPick?: (point: TrendPoint) => void;
+  className?: string;
+}) {
+  useThemeColors();
+  const { t } = useTranslation();
+  const { datetime_locale: locale } = useAppConfig();
+  const cfg = buildStatsTrend(trend, series, t, locale, compact, onPick);
   return (
     <ChartFrame className={className}>
       {cfg && <Line data={cfg.data} options={cfg.options} />}

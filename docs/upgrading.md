@@ -6,12 +6,15 @@ This guide covers upgrading from a previous MeshCore Hub release to the current 
 
 ### Long-range statistics
 
-On by default and non-breaking. The collector now records a permanent summary of each day's activity, so that it outlives the messages, adverts and packets themselves. See [statistics.md](statistics.md).
+On by default and non-breaking. The collector now records a permanent summary of each day's activity, so that it outlives the messages, adverts and packets themselves. The dashboard can show the last 7, 30 or 90 days, a year, or all time. See [statistics.md](statistics.md).
 
 - A migration adds three empty tables, `activity_hourly`, `activity_day` and `node_activity_daily`. The collector fills them with the complete days still held, starting about 15 seconds after it starts.
 - History cannot go back further than the data held at the time: about 30 days of messages and adverts, and one day of packets by default. Upgrade early if you want it to build up.
 - Node public keys are kept in the statistics after inactive nodes are removed. The new `NODE_ACTIVITY_RETENTION_DAYS` limits this; the default of `0` keeps them for good.
 - `RAW_PACKET_RETENTION_DAYS=1` is too short for packets to be recorded.
+- **New on the dashboard:** active and new nodes, busiest hours, messages by channel, most active nodes, and all-time records. Figures show the change from the period before, and clicking a chart lists what is behind it.
+- **Changed figures:** dashboard charts and totals now cover complete days only, so they no longer include today. They are empty until the collector has recorded its first day.
+- **Loading:** each card loads by itself, so one slow or failed request no longer blocks the page.
 - **Route history:** the oldest day within raw packet retention was recounted while its packets were being deleted, so its permanent record could be too low. Days already affected stay as they are.
 
 ## v0.24.0

@@ -28,11 +28,14 @@ from meshcore_hub.common.database import (
     create_session_factory,
 )
 from meshcore_hub.common.models import (
+    ActivityDay,
+    ActivityHourly,
     Advertisement,
     Channel,
     EventObserver,
     Message,
     Node,
+    NodeActivityDaily,
     NodeTag,
     ObserverLinkDaily,
     PacketPathHop,
@@ -79,6 +82,9 @@ def _ago(minutes: float = 0.0, hours: float = 0.0, days: float = 0.0) -> datetim
 
 def clear(session: Session) -> None:
     for model in (
+        ActivityDay,
+        ActivityHourly,
+        NodeActivityDaily,
         RouteRecentMatch,
         RouteResultHistory,
         RouteResult,
@@ -503,6 +509,46 @@ def seed_routes(
     session.flush()
 
 
+def seed_activity_stats(session: Session, custom_channel_idx: int) -> None:
+    """Forty days of long-range statistics.
+
+    Written directly, as the collector may have recorded its days before the
+    events were seeded, and never changes a day it has recorded.
+    """
+    hourly = {
+        ("advert", ""): 20,
+        ("message", "17"): 6,
+        ("message", str(custom_channel_idx)): 2,
+        ("packet_type", "advertisement"): 60,
+        ("packet_type", "channel_msg_recv"): 30,
+        ("packet_width", "1"): 50,
+        ("packet_width", "2"): 40,
+    }
+    for days_ago in range(1, 41):
+        day = _ago(days=days_ago).date()
+        session.add(
+            ActivityDay(
+                date=day,
+                events_recorded_at=NOW,
+                packets_recorded_at=NOW,
+                nodes_total=50 - days_ago,
+                nodes_new=1,
+            )
+        )
+        session.add_all(
+            ActivityHourly(date=day, hour=hour, metric=metric, key=key, count=count)
+            for (metric, key), count in hourly.items()
+            for hour in (9, 18)
+        )
+        session.add_all(
+            NodeActivityDaily(
+                date=day, public_key=key, advert_count=adverts, heard_count=heard
+            )
+            for key, adverts, heard in ((ALPHA, 30, 0), (BRAVO, 10, 0), (NORTH_1, 0, 9))
+        )
+    session.flush()
+
+
 def seed_profiles(session: Session, nodes: dict[str, Node]) -> None:
     specs = [
         (
@@ -584,6 +630,7 @@ def main() -> None:
                 for days_ago in (1, 0):
                     summarise_day(session, _ago(days=days_ago).date(), NOW)
                 seed_routes(session, nodes, first_raw_packet_id)
+                seed_activity_stats(session, custom_channel_idx)
                 seed_profiles(session, nodes)
                 session.commit()
             print("e2e seed data written")
