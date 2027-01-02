@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 
 import {
@@ -8,12 +8,14 @@ import {
   buildRouteDetailStrip,
   buildRoutesTrend,
   buildStackedBar,
+  buildStatsTrend,
   ChartColors,
   routeQualityToTier,
   type ActivitySeries,
   type BreakdownBucket,
   type RouteOverviewEntry,
 } from "@/utils/charts";
+import type { Trend, TrendPoint } from "@/utils/stats";
 
 const t = ((key: string) => key) as unknown as TFunction;
 
@@ -262,4 +264,92 @@ describe("buildRouteDetailStrip", () => {
     const ds = cfg!.data.datasets[0] as { backgroundColor: string };
     expect(ds.backgroundColor).toBe(ChartColors.quality.no_coverage);
   });
+});
+
+describe("buildStatsTrend", () => {
+  const point = (day: number, count: number | null, complete = true) => ({
+    start: `2026-07-0${day}`,
+    end: `2026-07-0${day}`,
+    count,
+    complete,
+  });
+  const trend = (data: Trend["data"], rest: Partial<Trend> = {}): Trend => ({
+    start: data[0]?.start ?? null,
+    end: null,
+    recorded_since: null,
+    shortened: false,
+    step: "day",
+    total: 0,
+    previous_total: null,
+    available_from: "2026-07-02",
+    ...rest,
+    data,
+  });
+  const build = (value: Trend, onPick?: (point: TrendPoint) => void) =>
+    buildStatsTrend(
+      value,
+      [{ points: value.data, label: "Packets", borderColor: "red" }],
+      t,
+      "en-GB",
+      false,
+      onPick,
+    );
+
+  it("returns null without data", () => {
+    expect(build(trend([]))).toBeNull();
+  });
+
+  it("keeps gaps, and marks points that have no line", () => {
+    const data = [1, null, 3, 4].map((count, i) => point(i + 1, count));
+    const dataset = build(trend(data))!.data.datasets[0];
+    expect(dataset.data).toEqual([1, null, 3, 4]);
+    expect(dataset.pointRadius).toEqual([3, 0, 0, 0]);
+  });
+
+  it("names years only when there are several", () => {
+    expect(build(trend([point(1, 1)]))!.data.labels).toEqual(["1 Jul"]);
+    const months = ["2025-12-01", "2026-01-01"].map((start) => ({
+      ...point(1, 1),
+      start,
+    }));
+    expect(build(trend(months, { step: "month" }))!.data.labels).toEqual([
+      "Dec 25",
+      "Jan 26",
+    ]);
+  });
+
+  it("only picks points whose events are still held", () => {
+    const picked = vi.fn();
+    const data = [point(1, 5), point(2, 6), point(3, null)];
+    const { onClick } = build(trend(data), picked)!.options;
+    const click = (index?: number) =>
+      (onClick as unknown as (e: unknown, elements: { index?: number }[]) => void)(
+        {},
+        index === undefined ? [] : [{ index }],
+      );
+    click(0);
+    click(2);
+    click();
+    expect(picked).not.toHaveBeenCalled();
+    click(1);
+    expect(picked).toHaveBeenCalledWith(data[1]);
+  });
+});
+
+it("ignores route periods without history", () => {
+  expect(averageRouteTier([{ quality: null }, { quality: "clear" }])).toBe("clear");
+  const cfg = buildRoutesTrend(
+    [
+      {
+        from_label: "A",
+        to_label: "B",
+        history: [
+          { date: "2026-07-01", quality: null },
+          { date: "2026-07-02", quality: "marginal" },
+        ],
+      },
+    ],
+    t,
+  );
+  expect(cfg!.data.datasets[0].data).toEqual([null, "marginal"]);
 });

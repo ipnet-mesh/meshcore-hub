@@ -7,6 +7,8 @@ import type {
 } from "chart.js";
 import type { TFunction } from "i18next";
 
+import { canDrillDown, formatDay, type Trend, type TrendPoint } from "@/utils/stats";
+
 Chart.defaults.font.family =
   '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif';
 
@@ -224,11 +226,14 @@ export function averageRouteTier(
 ): string {
   if (!history || history.length === 0) return "failing";
   let sum = 0;
-  for (const entry of history) {
+  // Periods without history say nothing about the route.
+  const known = history.filter((entry) => entry.quality !== null);
+  if (known.length === 0) return "failing";
+  for (const entry of known) {
     const tier = routeQualityToTier(entry.quality);
     sum += tier === "clear" ? 2 : tier === "marginal" ? 1 : 0;
   }
-  const mean = sum / history.length;
+  const mean = sum / known.length;
   if (mean >= 1.5) return "clear";
   if (mean >= 0.75) return "marginal";
   return "failing";
@@ -260,6 +265,107 @@ export function buildLineChart(
       ],
     },
     options: compact ? compactOptions() : createChartOptions(false),
+  };
+}
+
+export interface TrendSeries {
+  points: TrendPoint[];
+  label: string;
+  borderColor: string;
+  /** Fills the area below the line. */
+  backgroundColor?: string;
+  dashed?: boolean;
+}
+
+/** Dates below the chart. Years are only named where they could be confused. */
+function trendAxisLabels({ step, data }: Trend, locale: string): string[] {
+  const years = new Set(data.map((point) => point.start.slice(0, 4)));
+  const year = years.size > 1 ? "2-digit" : undefined;
+  return data.map((point) =>
+    formatDay(
+      point.start,
+      locale,
+      step === "month"
+        ? { month: "short", year }
+        : { day: "numeric", month: "short", year },
+    ),
+  );
+}
+
+/** One or more metrics over the recorded days of a range. */
+export function buildStatsTrend(
+  trend: Trend,
+  series: TrendSeries[],
+  t: TFunction,
+  locale: string,
+  compact = false,
+  onPick?: (point: TrendPoint) => void,
+): ChartConfig<"line"> | null {
+  if (trend.data.length === 0) return null;
+  const pickable = (index: number | undefined): TrendPoint | null => {
+    const point = index === undefined ? undefined : trend.data[index];
+    return onPick && point && canDrillDown(point, trend) ? point : null;
+  };
+  const options = compact ? compactOptions() : createChartOptions(series.length > 1);
+
+  options.plugins!.tooltip!.callbacks = {
+    ...options.plugins!.tooltip!.callbacks,
+    title: ([item]) => {
+      const point = item && trend.data[item.dataIndex];
+      if (!point) return "";
+      const start = formatDay(point.start, locale);
+      return point.start === point.end
+        ? start
+        : `${start} \u2013 ${formatDay(point.end, locale)}`;
+    },
+    footer: ([item]) => {
+      const point = item && trend.data[item.dataIndex];
+      if (!point) return "";
+      return [
+        ...(point.complete ? [] : [t("dashboard.partial")]),
+        ...(pickable(item.dataIndex) ? [t("dashboard.click_to_list")] : []),
+      ];
+    },
+  };
+  if (onPick) {
+    options.onClick = (_event, elements) => {
+      const point = pickable(elements[0]?.index);
+      if (point) onPick(point);
+    };
+    options.onHover = (event, elements) => {
+      const target = event.native?.target as HTMLElement | null | undefined;
+      if (target) target.style.cursor = pickable(elements[0]?.index) ? "pointer" : "";
+    };
+  }
+
+  return {
+    data: {
+      labels: trendAxisLabels(trend, locale),
+      datasets: series.map(
+        ({ points, label, borderColor, backgroundColor, dashed }) => ({
+          label,
+          data: points.map((point) => point.count),
+          borderColor,
+          backgroundColor: backgroundColor ?? "transparent",
+          fill: !!backgroundColor,
+          borderWidth: 2,
+          borderDash: dashed ? [5, 4] : [],
+          // Smoothing would dip below zero next to a spike.
+          cubicInterpolationMode: "monotone" as const,
+          // A point without neighbours has no line to show it.
+          pointRadius: points.map((point, i) =>
+            point.count !== null &&
+            points[i - 1]?.count == null &&
+            points[i + 1]?.count == null
+              ? 3
+              : 0,
+          ),
+          pointBackgroundColor: borderColor,
+          pointHoverRadius: 5,
+        }),
+      ),
+    },
+    options,
   };
 }
 
@@ -428,7 +534,9 @@ export function buildRoutesTrend(
     const avgTier = averageRouteTier(history);
     return {
       label: entry.from_label + " \u2192 " + entry.to_label,
-      data: history.map((d) => routeQualityToTier(d.quality)),
+      data: history.map((d) =>
+        d.quality === null ? null : routeQualityToTier(d.quality),
+      ),
       borderColor: tierColor(avgTier),
       backgroundColor: "transparent",
       fill: false,

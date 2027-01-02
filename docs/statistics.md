@@ -21,6 +21,18 @@ Days and hours are in UTC.
 
 A day is recorded once, a few minutes after it ends at midnight UTC, and never changes afterwards. The collector checks about 15 seconds after it starts and then every 10 minutes, so days missed while it was stopped are caught up if their data is still held.
 
+## On the dashboard
+
+The buttons at the top of the dashboard choose the period for every card except Records and the two lists of recent events. The choice is part of the page address, so a view can be shared.
+
+- Periods end with the last recorded day, so today is not included.
+- Up to 90 days are drawn by day, up to two years by week, and anything longer by month. The first and last month may be incomplete; the chart says so when pointed at.
+- If recording began after the chosen period did, the card shows the date it starts from instead. Gaps in a line are days that were not recorded.
+- The percentage beside a figure compares it with the period before. It appears only when that whole period was recorded. For the number of nodes, it compares with the start of the period.
+- Clicking a point on the packets, messages or adverts chart opens the matching list, as long as those events have not been deleted yet. Charts use UTC days but the lists use the site's time zone (`TZ`), so the two can differ slightly around midnight.
+- **Busiest Hours** is in the site's time zone and shows the average for each hour of the week.
+- Messages are counted only for channels the viewer may see. Messages on a channel that has since been removed are not shown to anyone.
+
 ## Limits
 
 - History starts with the days still held when the feature is first installed: about 30 days of messages and adverts, and one day of packets with the default settings. Anything deleted before that cannot be recovered.
@@ -39,3 +51,18 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile core e
 ```
 
 Days still held are recorded again within 10 minutes. `truncate --all` includes the statistics.
+
+## API
+
+`range` is `7d` (default), `30d`, `90d`, `1y` (52 weeks) or `all`.
+
+| Endpoint | Parameters |
+| --- | --- |
+| `GET /api/v1/dashboard/trends/{metric}` | `metric`: `packets`, `messages`, `adverts`, `nodes`, `active-nodes` or `new-nodes`; `range` |
+| `GET /api/v1/dashboard/breakdown/{kind}` | `kind`: `event-type`, `path-width` or `channel`; `range` |
+| `GET /api/v1/dashboard/busiest-hours` | `metric`: `packets` (default), `messages` or `adverts`; `range`; `tz` (IANA name, default `UTC`) |
+| `GET /api/v1/dashboard/top-nodes` | `kind`: `adverts` (default) or `heard`; `range` |
+| `GET /api/v1/dashboard/records` | |
+| `GET /api/v1/dashboard/routes-overview` | `range`, which replaces `days` and is not limited by raw packet retention |
+
+Responses are cached for `REDIS_CACHE_TTL` seconds.

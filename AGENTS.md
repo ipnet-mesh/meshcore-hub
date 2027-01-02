@@ -401,5 +401,6 @@ Before a release, follow `.claude/skills/pre-release/SKILL.md` (`/pre-release` i
 - `docs/i18n.md` — translation reference
 - `docs/letsmesh.md` — packet decoding and MQTT feed details
 - `docs/seeding.md` — seed data
+- `docs/statistics.md` — long-range dashboard statistics
 - `docs/upgrading.md` — upgrade notes
 - `docs/webhooks.md` — webhook configuration and payloads
