@@ -2,9 +2,9 @@
 
 This guide covers upgrading from a previous MeshCore Hub release to the current version. Check the relevant version section below before upgrading.
 
-## Next release
+## v0.24.0
 
-Fixes to lists, filters and links. There are no migrations or settings to change.
+Site-wide search, more filters, and links between related pages. There are no migrations or settings to change.
 
 - **Sender names:** direct messages now show the sender's node name. Key prefixes were compared with the wrong letter case, so names were rarely found.
 - **Packet source:** advert packets now record their sender. Packets captured before the upgrade stay blank until they age out.

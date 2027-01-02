@@ -74,7 +74,8 @@ flowchart LR
 - **REST API**: Query historical data with filtering and pagination
 - **Web Feeds**: Subscribe to mesh activity via RSS 2.0/Atom — public messages, node adverts, new nodes, and per-channel messages
 - **Node Tagging**: Add custom metadata to nodes for organization
-- **Web Dashboard**: Visualize network status, node locations, and message history
+- **Web Dashboard**: Visualize network status, node locations, and message history, with links between related nodes, packets, messages, channels and routes
+- **Search and Filters**: Search the whole site from the top bar, filter lists by date, sender or observer, and share any filtered list or map view by its address
 - **Internationalization**: Full i18n support with composable translation patterns
 - **Docker Ready**: Single image with all components, easy deployment
 
