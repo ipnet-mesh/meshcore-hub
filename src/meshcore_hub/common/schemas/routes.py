@@ -294,6 +294,17 @@ class RouteDayQuality(BaseModel):
     matched_count: int
 
 
+class RoutePeriodQuality(BaseModel):
+    """A route's average health over one or more days."""
+
+    # Declared first, as the name ``date`` is taken from here on.
+    end: Optional[date] = None
+    date: date
+    quality: Optional[str] = None
+    state: Optional[str] = None
+    matched_count: int
+
+
 class RouteHistory(BaseModel):
     """Per-route health history (GET /routes/{id}/history)."""
 
@@ -313,7 +324,7 @@ class RouteOverviewEntry(BaseModel):
     state: Optional[str] = None
     quality: Optional[str] = None
     matched_count: Optional[int] = None
-    history: list[RouteDayQuality] = []
+    history: list[RoutePeriodQuality] = []
 
 
 class RoutesOverview(BaseModel):

@@ -1,9 +1,9 @@
 """Dashboard API routes."""
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Sequence
+from typing import Annotated, Optional, Sequence
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -19,6 +19,8 @@ from meshcore_hub.api.observer_utils import (
     fetch_observers_for_events,
     resolve_sender_names,
 )
+from meshcore_hub.api.stats_range import RANGE_DAYS, StatsRange
+from meshcore_hub.collector.routes import compute_average_quality
 from meshcore_hub.common.config import get_collector_settings
 from meshcore_hub.common.models import (
     Advertisement,
@@ -45,8 +47,8 @@ from meshcore_hub.common.schemas.messages import (
     RecentAdvertisement,
 )
 from meshcore_hub.common.schemas.routes import (
-    RouteDayQuality,
     RouteOverviewEntry,
+    RoutePeriodQuality,
     RoutesOverview,
 )
 
@@ -726,6 +728,7 @@ def get_routes_overview(
     session: DbSession,
     request: Request,
     days: int = 7,
+    stats_range: Annotated[Optional[StatsRange], Query(alias="range")] = None,
 ) -> RoutesOverview:
     """Get an aggregate snapshot of route fleet health for the dashboard.
 
@@ -750,6 +753,10 @@ def get_routes_overview(
     for every visible route — no per-route scans of ``packet_path_hops``
     on the hot path. Missing historical days pad with ``unknown`` /
     ``no_coverage`` / ``0`` (matching the disabled-route semantics).
+
+    With ``range``, ``days`` is ignored. The stored history outlives the raw
+    packets, so it is read in full and averaged into at most 30 periods plus
+    today. Periods without history have no quality.
     """
     days = min(days, 90)
     retention = get_collector_settings().effective_raw_packet_retention_days
@@ -770,7 +777,17 @@ def get_routes_overview(
     # query. ``read_route_history_from_db`` pads missing days and appends
     # the today rolling-window segment sourced from each route's
     # ``route_result`` (so the rightmost chart point matches the badge).
-    history_by_route = _bulk_read_history(session, visible, days)
+    history_by_route: dict[str, list[RoutePeriodQuality]]
+    if stats_range is None:
+        history_by_route = {
+            route_id: [
+                RoutePeriodQuality(date=d, quality=q, state=s, matched_count=c)
+                for d, q, s, c in history
+            ]
+            for route_id, history in _bulk_read_history(session, visible, days).items()
+        }
+    else:
+        days, history_by_route = _read_periods(session, visible, stats_range)
 
     # State buckets — ``disabled`` for switched-off routes, otherwise the
     # evaluator's last persisted state (falling back to ``no_coverage``
@@ -778,11 +795,7 @@ def get_routes_overview(
     state_counts: dict[str, int] = {}
     entries: list[RouteOverviewEntry] = []
     for route in visible:
-        history_tuples = history_by_route.get(route.id, [])
-        history = [
-            RouteDayQuality(date=d, quality=q, state=s, matched_count=c)
-            for d, q, s, c in history_tuples
-        ]
+        history = history_by_route.get(route.id, [])
 
         if not route.enabled:
             state = "disabled"
@@ -905,3 +918,81 @@ def _bulk_read_history(
         history_by_route[route.id] = results
 
     return history_by_route
+
+
+# Cells in a route's health strip, not counting today.
+_MAX_ROUTE_PERIODS = 30
+# Days that say nothing about how well a route worked.
+_UNMEASURED = {"no_coverage", "unknown", "disabled"}
+
+
+def _read_periods(
+    session: DbSession, routes: list[Route], stats_range: StatsRange
+) -> tuple[int, dict[str, list[RoutePeriodQuality]]]:
+    """Average each route's stored history into periods of equal length.
+
+    Returns the number of days covered, which is fewer than asked for when the
+    history is shorter, and the periods with today's state as the last.
+    """
+    today = datetime.now(timezone.utc).date()
+    query = select(
+        RouteResultHistory.route_id,
+        RouteResultHistory.date,
+        RouteResultHistory.quality,
+        RouteResultHistory.state,
+        RouteResultHistory.matched_count,
+    ).where(
+        RouteResultHistory.route_id.in_([route.id for route in routes]),
+        RouteResultHistory.date < today,
+    )
+    if stats_range in RANGE_DAYS:
+        since = today - timedelta(days=RANGE_DAYS[stats_range])
+        query = query.where(RouteResultHistory.date >= since)
+    rows = session.execute(query.order_by(RouteResultHistory.date)).tuples().all()
+
+    days = (today - rows[0][1]).days if rows else 0
+    length = max(1, -(-days // _MAX_ROUTE_PERIODS))
+    # Counted back from today, so that only the oldest period can be shorter.
+    starts = [
+        max(today - timedelta(days=age), today - timedelta(days=days))
+        for age in range(-(-days // length) * length, 0, -length)
+    ]
+    found: dict[tuple[str, int], list[tuple[date, str, str, int]]] = {}
+    for route_id, day, quality, state, matched in rows:
+        index = len(starts) - 1 - ((today - day).days - 1) // length
+        found.setdefault((route_id, index), []).append((day, quality, state, matched))
+
+    def summarise(route: Route, index: int, start: date) -> RoutePeriodQuality:
+        history = found.get((route.id, index), [])
+        measured = [entry for entry in history if entry[1] not in _UNMEASURED]
+        next_start = starts[index + 1] if index + 1 < len(starts) else today
+        # Judge by the measured days; a lone one keeps its exact quality.
+        relevant = measured or history[-1:]
+        quality = state = None
+        if relevant:
+            _day, quality, state, _matched = relevant[-1]
+            if len(relevant) > 1:
+                quality = compute_average_quality(relevant)
+        return RoutePeriodQuality(
+            date=start,
+            end=next_start - timedelta(days=1),
+            quality=quality,
+            state=state,
+            matched_count=sum(entry[3] for entry in history),
+        )
+
+    result: dict[str, list[RoutePeriodQuality]] = {}
+    for route in routes:
+        periods = [summarise(route, i, start) for i, start in enumerate(starts)]
+        current = route.route_result if route.enabled else None
+        periods.append(
+            RoutePeriodQuality(
+                date=today,
+                end=today,
+                quality=current.quality if current else None,
+                state=current.state if current else None,
+                matched_count=current.matched_count if current else 0,
+            )
+        )
+        result[route.id] = periods
+    return days, result
