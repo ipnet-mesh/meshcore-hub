@@ -133,6 +133,40 @@ def test_repeaters_paginated(client_no_auth, topology):
     assert names == [["Alpha"], ["C near"], []]
 
 
+@pytest.mark.parametrize(
+    "params, expected",
+    [
+        ({"search": "near"}, [("C near", 2)]),
+        ({"search": "AA0"}, [("Alpha", 1)]),
+        ({"search": "nobody"}, []),
+        ({"sort": "name", "order": "desc"}, [("C near", 2), ("Alpha", 1)]),
+        ({"sort": "packets", "order": "asc"}, [("C near", 2), ("Alpha", 1)]),
+        (
+            {"sort": "name", "include_unknown": True},
+            [("Alpha", 1), ("C near", 2), (None, 3)],
+        ),
+        # A hash is found through the nodes that may own it, keeping its rank.
+        ({"search": "c far", "include_ambiguous": True}, [(None, 3)]),
+    ],
+)
+def test_repeaters_searched_and_sorted(client_no_auth, topology, params, expected):
+    body = client_no_auth.get("/api/v1/topology/repeaters", params=params).json()
+    names = [(e["node"] and e["node"]["name"], e["rank"]) for e in body["items"]]
+    assert names == expected
+    assert body["total"] == len(expected)
+
+
+def test_repeaters_sorted_by_last_seen(client_no_auth, api_db_session, topology):
+    api_db_session.add(_credit(topology[B], 1, day=NOW - timedelta(days=2)))
+    api_db_session.commit()
+    url = "/api/v1/topology/repeaters"
+    for order, position in (("asc", 0), ("desc", -1)):
+        body = client_no_auth.get(
+            url, params={"sort": "last_seen", "order": order}
+        ).json()
+        assert body["items"][position]["node"]["name"] == "Bravo"
+
+
 def test_repeaters_respects_days(client_no_auth, api_db_session, topology):
     old = NOW - timedelta(days=10)
     api_db_session.add_all(

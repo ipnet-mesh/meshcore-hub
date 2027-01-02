@@ -1,4 +1,13 @@
 {
+  "search": {
+    "title": "Zoeken op de site",
+    "placeholder": "Zoek knooppunten, kanalen, leden, pakketten...",
+    "hint": "Typ minstens 2 tekens. Pakketten worden gevonden op 4 of meer tekens van hun hash.",
+    "no_results": "Niets gevonden voor \"{{text}}\"",
+    "n_results": "{{count}} resultaten",
+    "failed": "Sommige resultaten konden niet worden geladen",
+    "in_messages": "Zoek berichten met \"{{text}}\""
+  },
   "entities": {
     "route": "Route",
     "home": "Startpagina",
@@ -31,6 +40,12 @@
     "menu": "Menu"
   },
   "common": {
+    "date_range": "Datum",
+    "any_time": "Altijd",
+    "custom_dates": "Aangepaste datums…",
+    "date_since": "Vanaf dag",
+    "date_until": "Tot en met dag",
+    "per_page": "Per pagina",
     "view_all": "Alles bekijken",
     "remove_filter": "Filter verwijderen: {{label}}",
     "filter": "Filter",
@@ -145,6 +160,7 @@
     "resume": "Hervat verversen"
   },
   "time": {
+    "last_24_hours": "Laatste 24 uur",
     "days_ago": "{{count}}d geleden",
     "hours_ago": "{{count}}u geleden",
     "minutes_ago": "{{count}}m geleden",
@@ -228,6 +244,7 @@
     }
   },
   "messages": {
+    "search_placeholder": "Zoek in berichttekst...",
     "find_sender": "Zoek knooppunten met de naam {{name}}",
     "type_direct": "Direct",
     "type_channel": "Kanaal",
@@ -250,6 +267,11 @@
     }
   },
   "packets": {
+    "search_placeholder": "Zoek op pakkethash of waarnemer...",
+    "filter_source": "Sleutel afzender",
+    "filter_source_help": "Eerste 8 of meer hexadecimale tekens van de publieke sleutel van de afzender",
+    "route_type_flood": "Flood",
+    "route_type_direct": "Direct",
     "from_source": "Pakketten van deze afzender",
     "filter_event_type": "Gebeurtenistype",
     "filter_path_width": "Padbreedte",
@@ -345,6 +367,7 @@
     "optgroup_custom": "Aangepast"
   },
   "routes": {
+    "all_health": "Elke status",
     "detail_title": "Routedetails",
     "observers_all": "Telt pakketten die door een willekeurige waarnemer zijn gehoord.",
     "heard_by": "Recente pakketten gehoord door",
@@ -466,6 +489,7 @@
     "unexpected": "Er is een onverwachte fout opgetreden"
   },
   "topology": {
+    "search_placeholder": "Zoek op naam, sleutel of padhash...",
     "period": "Periode",
     "days_short": "{{count}}d",
     "repeaters_intro": "Repeaters gerangschikt op het aantal doorgegeven flood-pakketten, zoals gezien door waarnemers. Pad-hashes zijn kort en vaak gedeeld, dus veel overeenkomsten zijn afgeleid uit de rest van het pad en kunnen soms onjuist zijn.",

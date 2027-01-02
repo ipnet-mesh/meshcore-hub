@@ -7,11 +7,10 @@ import { useAppConfig } from "@/context/AppConfigContext";
 import { apiGet } from "@/utils/api";
 import { resolveNodeName } from "@/utils/format";
 import {
-  messagesUrl,
-  nodesUrl,
+  channelUrl,
   nodeUrl,
+  nodesUrl,
   packetHashUrl,
-  packetsUrl,
   profileUrl,
   routeUrl,
 } from "@/utils/links";
@@ -106,15 +105,12 @@ export function ChannelRef({
   children: ReactNode;
 }) {
   const { features } = useAppConfig();
-  const params = { channel_idx: idx };
-  return features?.messages !== false ? (
-    <FeatureLink feature="messages" to={messagesUrl(params)}>
+  const to = channelUrl(idx, features);
+  if (!to) return <>{children}</>;
+  return (
+    <Link to={to} className={LINK}>
       {children}
-    </FeatureLink>
-  ) : (
-    <FeatureLink feature="packets" to={packetsUrl(params)}>
-      {children}
-    </FeatureLink>
+    </Link>
   );
 }
 

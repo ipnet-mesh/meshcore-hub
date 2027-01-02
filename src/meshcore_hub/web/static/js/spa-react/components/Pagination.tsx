@@ -1,9 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+
+const PAGE_SIZES = [20, 50, 100];
 
 interface PaginationProps {
   page: number;
   totalPages: number;
+  /** Length of the list; with it, readers can choose the page size. */
+  total?: number | null;
   basePath: string;
   params?: Record<string, string | string[]>;
 }
@@ -11,11 +15,15 @@ interface PaginationProps {
 export function Pagination({
   page,
   totalPages,
+  total,
   basePath,
   params = {},
 }: PaginationProps) {
   const { t } = useTranslation();
-  if (totalPages <= 1) return null;
+  const navigate = useNavigate();
+  const limit = Number(params.limit);
+  const showSizes = !!total && (total > PAGE_SIZES[0] || totalPages > 1);
+  if (totalPages <= 1 && !showSizes) return null;
 
   const queryParts: string[] = [];
   for (const [k, v] of Object.entries(params)) {
@@ -76,8 +84,33 @@ export function Pagination({
     }
   }
 
+  const sizes = (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="opacity-70">{t("common.per_page")}</span>
+      <select
+        className="select select-sm w-auto"
+        data-testid="page-size"
+        value={limit}
+        onChange={(e) => {
+          const query = new URLSearchParams(extraQuery);
+          query.set("limit", e.currentTarget.value);
+          navigate(`${basePath}?${query}`);
+        }}
+      >
+        {[...new Set([...PAGE_SIZES, limit])]
+          .sort((a, b) => a - b)
+          .map((size) => (
+            <option key={size} value={size}>
+              {size}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+
   return (
-    <div className="flex justify-center mt-6">
+    <div className="flex flex-wrap items-center justify-center gap-4 mt-6">
+      {totalPages > 1 && (
       <div className="join" data-testid="pagination">
         {page > 1 ? (
           <Link
@@ -115,6 +148,8 @@ export function Pagination({
           </button>
         )}
       </div>
+      )}
+      {showSizes && sizes}
     </div>
   );
 }

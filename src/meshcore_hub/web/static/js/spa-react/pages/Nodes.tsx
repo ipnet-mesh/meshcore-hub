@@ -15,6 +15,7 @@ import { IconNodes } from "@/components/icons";
 import {
   FilterForm,
   FilterField,
+  FilterSearch,
   FilterSelect,
   OperatorSelect,
   autoSubmit,
@@ -26,6 +27,8 @@ import {
 import { NodeDisplay, NodeLink } from "@/components/NodeDisplay";
 import { CopyableValue } from "@/components/CopyableValue";
 import { Loading } from "@/components/Alerts";
+import { ActiveFilters } from "@/components/ActiveFilters";
+import { NoMatches } from "@/components/NoMatches";
 import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
 import { PageHeader } from "@/components/PageHeader";
@@ -68,6 +71,8 @@ interface ProfileListResponse {
 function tagValue(tags: NodeTag[] | undefined, key: string): string | null {
   return tags?.find((tag) => tag.key === key)?.value ?? null;
 }
+
+const NODE_TYPES = ["chat", "repeater", "companion", "room", "sensor"];
 
 export function Nodes() {
   const { t } = useTranslation();
@@ -178,6 +183,8 @@ export function Nodes() {
     [profiles],
   );
 
+  const operator = profiles.find(({ id }) => id === adoptedBy);
+
   const totalPages = total !== null ? Math.ceil(total / limit) : 0;
   const headerParams: Record<string, string> = {
     search,
@@ -194,7 +201,9 @@ export function Nodes() {
 
   const mobileCards =
     nodes.length === 0 ? (
-      <EmptyState>{noEntity}</EmptyState>
+      <EmptyState>
+        <NoMatches basePath="/nodes">{noEntity}</NoMatches>
+      </EmptyState>
     ) : (
       nodes.map((node) => {
         const displayName = tagValue(node.tags, "name") || node.name;
@@ -230,7 +239,9 @@ export function Nodes() {
 
   const tableRows =
     nodes.length === 0 ? (
-      <EmptyRow colSpan={3}>{noEntity}</EmptyRow>
+      <EmptyRow colSpan={3}>
+        <NoMatches basePath="/nodes">{noEntity}</NoMatches>
+      </EmptyRow>
     ) : (
       nodes.map((node) => {
         const displayName = tagValue(node.tags, "name") || node.name;
@@ -274,15 +285,7 @@ export function Nodes() {
       {filterPanel.open && (
         <div className="mb-4">
           <FilterForm basePath="/nodes">
-            <FilterField label={t("common.search")}>
-              <input
-                type="text"
-                name="search"
-                defaultValue={search}
-                placeholder={t("common.search_placeholder")}
-                className="input input-sm w-80"
-              />
-            </FilterField>
+            <FilterSearch value={search} />
             <FilterField label={t("common.type")}>
               <FilterSelect
                 name="adv_type"
@@ -290,11 +293,10 @@ export function Nodes() {
                 onChange={autoSubmit}
                 options={[
                   { value: "", label: t("common.all_types") },
-                  { value: "chat", label: t("node_types.chat") },
-                  { value: "repeater", label: t("node_types.repeater") },
-                  { value: "companion", label: t("node_types.companion") },
-                  { value: "room", label: t("node_types.room") },
-                  { value: "sensor", label: t("node_types.sensor") },
+                  ...NODE_TYPES.map((type) => ({
+                    value: type,
+                    label: t(`node_types.${type}`),
+                  })),
                 ]}
               />
             </FilterField>
@@ -338,6 +340,35 @@ export function Nodes() {
           </FilterForm>
         </div>
       )}
+
+      <ActiveFilters
+        basePath="/nodes"
+        filters={[
+          { param: "search", label: t("common.search"), value: search },
+          {
+            param: "adv_type",
+            label: t("common.type"),
+            value: NODE_TYPES.includes(advType)
+              ? t(`node_types.${advType}`)
+              : advType,
+          },
+          {
+            param: "pubkey_prefix",
+            label: t("nodes.filter_key_prefix"),
+            value: pubkeyPrefix,
+          },
+          {
+            param: "observer",
+            label: t("common.filter_observer_label"),
+            value: observersOnly && t("nodes.observers_only"),
+          },
+          {
+            param: "adopted_by",
+            label: t("common.filter_operator_label"),
+            value: operator?.name || operator?.callsign || adoptedBy,
+          },
+        ]}
+      />
 
       {!data ? (
         !error && <Loading />
@@ -397,6 +428,7 @@ export function Nodes() {
           <Pagination
             page={page}
             totalPages={totalPages}
+            total={total}
             basePath="/nodes"
             params={{
               search,

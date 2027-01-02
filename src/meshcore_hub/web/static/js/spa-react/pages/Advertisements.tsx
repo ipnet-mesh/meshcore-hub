@@ -8,6 +8,7 @@ import { useFormatDateTime } from "@/utils/format";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useDateRange } from "@/hooks/useDateRange";
 import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { IconAdvertisements } from "@/components/icons";
 import { Pagination } from "@/components/Pagination";
@@ -29,7 +30,9 @@ import {
 import { RouteTypeBadge } from "@/components/RouteTypeBadge";
 import { Loading } from "@/components/Alerts";
 import { NodeKeyRef } from "@/components/EntityLinks";
-import { LinkedFilters } from "@/components/LinkedFilters";
+import { ActiveFilters } from "@/components/ActiveFilters";
+import { DateRangeField } from "@/components/DateRangeField";
+import { NoMatches } from "@/components/NoMatches";
 import { LinkRow } from "@/components/LinkRow";
 import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
@@ -73,6 +76,9 @@ interface ListResponse<T> {
   total?: number;
 }
 
+/** What the page shows until asked otherwise. */
+const DEFAULT_ROUTE_TYPE = "flood,transport_flood";
+
 export function Advertisements() {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
@@ -84,7 +90,8 @@ export function Advertisements() {
   const adoptedBy = searchParams.get("adopted_by") ?? "";
   const publicKey = searchParams.get("public_key") ?? "";
   const packetHash = searchParams.get("packet_hash") ?? "";
-  const routeType = searchParams.get("route_type") ?? "flood,transport_flood";
+  const dateRange = useDateRange();
+  const routeType = searchParams.get("route_type") ?? DEFAULT_ROUTE_TYPE;
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
   const sort = searchParams.get("sort") ?? "time";
@@ -99,7 +106,8 @@ export function Advertisements() {
   const filterPanel = useFilterPanel(
     search !== "" ||
       (config.oidc_enabled && adoptedBy !== "") ||
-      routeType !== "flood,transport_flood",
+      routeType !== DEFAULT_ROUTE_TYPE ||
+      dateRange.active,
   );
 
   const { paused, toggle, intervalSeconds, refetchInterval } =
@@ -110,6 +118,7 @@ export function Advertisements() {
     queryKey: qk.advertisements.list({
       limit,
       offset,
+      range: dateRange.range,
       search,
       sort,
       order,
@@ -144,6 +153,7 @@ export function Advertisements() {
       const apiParams: Record<string, unknown> = {
         limit,
         offset,
+        ...dateRange.toApi(),
         search,
         sort,
         order,
@@ -177,6 +187,7 @@ export function Advertisements() {
     search,
     adopted_by: adoptedBy,
     route_type: routeType,
+    ...dateRange.params,
     public_key: publicKey,
     packet_hash: packetHash,
     observed_by: observerFilter.param,
@@ -200,6 +211,16 @@ export function Advertisements() {
     }
     return variant === "desktop" ? <span className="opacity-50">-</span> : null;
   };
+
+  const routeTypeOptions = [
+    {
+      value: DEFAULT_ROUTE_TYPE,
+      label: t("advertisements.route_type_flood"),
+    },
+    { value: "all", label: t("advertisements.route_type_all") },
+    { value: "direct", label: t("advertisements.route_type_direct") },
+  ];
+  const operator = operators.find(({ id }) => id === adoptedBy);
 
   return (
     <>
@@ -239,19 +260,10 @@ export function Advertisements() {
                 key={`route_type-${routeType}`}
                 defaultValue={routeType}
                 onChange={autoSubmit}
-                options={[
-                  {
-                    value: "flood,transport_flood",
-                    label: t("advertisements.route_type_flood"),
-                  },
-                  { value: "all", label: t("advertisements.route_type_all") },
-                  {
-                    value: "direct",
-                    label: t("advertisements.route_type_direct"),
-                  },
-                ]}
+                options={routeTypeOptions}
               />
             </FilterField>
+            <DateRangeField range={dateRange.range} />
             {config.oidc_enabled && operators.length > 0 && (
               <FilterField
                 label={t("common.filter_operator_label")}
@@ -271,9 +283,25 @@ export function Advertisements() {
       )}
 
       <ObserverFilter {...observerFilter.filter} />
-      <LinkedFilters
+      <ActiveFilters
         basePath="/advertisements"
         filters={[
+          { param: "search", label: t("common.search"), value: search },
+          {
+            param: "route_type",
+            label: t("advertisements.filter_route_type_label"),
+            value:
+              routeType !== DEFAULT_ROUTE_TYPE &&
+              (routeTypeOptions.find(({ value }) => value === routeType)
+                ?.label ??
+                routeType),
+          },
+          dateRange.filter,
+          {
+            param: "adopted_by",
+            label: t("common.filter_operator_label"),
+            value: operator?.name || operator?.callsign || adoptedBy,
+          },
           {
             param: "public_key",
             label: t("entities.node"),
@@ -320,7 +348,11 @@ export function Advertisements() {
 
           <div className="lg:hidden space-y-3">
             {items.length === 0 ? (
-              <EmptyState>{emptyMessage}</EmptyState>
+              <EmptyState>
+                <NoMatches basePath="/advertisements">
+                  {emptyMessage}
+                </NoMatches>
+              </EmptyState>
             ) : (
               items.map((ad, idx) => {
                 const adName =
@@ -405,7 +437,11 @@ export function Advertisements() {
               </thead>
               <tbody>
                 {items.length === 0 ? (
-                  <EmptyRow colSpan={5}>{emptyMessage}</EmptyRow>
+                  <EmptyRow colSpan={5}>
+                    <NoMatches basePath="/advertisements">
+                      {emptyMessage}
+                    </NoMatches>
+                  </EmptyRow>
                 ) : (
                   items.map((ad, idx) => {
                     const adName =
@@ -457,6 +493,7 @@ export function Advertisements() {
           <Pagination
             page={page}
             totalPages={totalPages}
+            total={total}
             basePath="/advertisements"
             params={paginationParams}
           />

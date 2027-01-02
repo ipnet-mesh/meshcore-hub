@@ -12,6 +12,9 @@ Fixes to lists, filters and links. There are no migrations or settings to change
 - **Links:** packets, messages, adverts, nodes, channels, routes, members and the dashboard now link to everything related to them. Path hops and observer counts open a list of the nodes behind them.
 - **Route pages:** each monitored route has its own page at `/routes/<id>`.
 - **Shareable views:** map settings and the observer filter are now part of the page address. Opening a shared link doesn't change your own saved observers.
+- **Search the whole site:** a search button in the top bar, also opened with Ctrl+K or `/`, finds nodes, channels, members and packets.
+- **More filters:** Messages, Adverts and Packets can be filtered by date, and Messages by text. Packets can be filtered by sender and route type, and shows the last 7 days unless you choose otherwise. Repeaters can be searched and sorted, and Channels, Members and Routes can be searched as you type.
+- **Active filters:** every filter in use is shown above the list with a button to remove it, and readers can choose 20, 50 or 100 rows per page.
 - **Restricted channels:** filtering `GET /api/v1/packets` by `public_key` or `pubkey_prefix` no longer returns packets on channels the viewer can't see, which revealed who sent them.
 - **Short node addresses:** `/n/<prefix>` ignores letter case, and lists the matching nodes when there are several.
 

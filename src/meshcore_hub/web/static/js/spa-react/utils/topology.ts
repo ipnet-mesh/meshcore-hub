@@ -9,6 +9,8 @@ export interface TopologyNode {
 }
 
 export interface RepeaterStats {
+  /** Place by packets, whatever the search and sort order. */
+  rank: number;
   node: TopologyNode | null;
   hashes: string[];
   status: PathStatus;

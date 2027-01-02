@@ -106,7 +106,7 @@ def list_messages(
         query = query.where(Message.received_at <= until)
 
     if search:
-        query = query.where(Message.text.ilike(f"%{search}%"))
+        query = query.where(Message.text.icontains(search, autoescape=True))
 
     # Spam hide-filter. Master switch: when spam detection is disabled, never
     # filter — every message is returned regardless of any stored score, so

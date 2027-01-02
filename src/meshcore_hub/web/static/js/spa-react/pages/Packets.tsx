@@ -6,6 +6,7 @@ import { useAppConfig } from "@/context/AppConfigContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
+import { useDateRange } from "@/hooks/useDateRange";
 import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
@@ -19,11 +20,14 @@ import { Pagination } from "@/components/Pagination";
 import {
   FilterForm,
   FilterField,
+  FilterSearch,
   FilterSelect,
   autoSubmit,
 } from "@/components/FilterForm";
 import { ChannelRef, NodeKeyRef } from "@/components/EntityLinks";
-import { LinkedFilters } from "@/components/LinkedFilters";
+import { ActiveFilters } from "@/components/ActiveFilters";
+import { DateRangeField } from "@/components/DateRangeField";
+import { NoMatches } from "@/components/NoMatches";
 import { LinkRow } from "@/components/LinkRow";
 import { ListResults } from "@/components/ListResults";
 import {
@@ -36,6 +40,10 @@ import { ObserverFilter } from "@/components/ObserverBadges";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, EmptyRow } from "@/components/EmptyState";
 import { IconPath, IconPackets, IconRuler, IconSatelliteDish } from "@/components/icons";
+
+/** Values of the route type filter, each covering packets from any scope. */
+const FLOOD = "flood,transport_flood";
+const DIRECT = "direct,transport_direct";
 
 const EVENT_TYPES = [
   "advertisement",
@@ -172,6 +180,8 @@ export function Packets() {
   const pathHashBytes = searchParams.get("path_hash_bytes") ?? "";
   const pathNode = searchParams.get("path_node") ?? "";
   const source = searchParams.get("source") ?? "";
+  const routeType = searchParams.get("route_type") ?? "";
+  const dateRange = useDateRange();
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
   const sort = searchParams.get("sort") ?? "time";
@@ -183,7 +193,10 @@ export function Packets() {
     eventType !== "" ||
     channelIdx !== "" ||
     pathHashBytes !== "" ||
-    pathNode !== "";
+    pathNode !== "" ||
+    source !== "" ||
+    routeType !== "" ||
+    dateRange.active;
   const filterPanel = useFilterPanel(hasActiveFilters);
 
   const observerFilter = useObserverFilter("/packets");
@@ -199,6 +212,8 @@ export function Packets() {
       pathHashBytes,
       pathNode,
       source,
+      routeType,
+      range: dateRange.range,
       observedBy,
       limit,
       offset,
@@ -220,6 +235,12 @@ export function Packets() {
       if (pathHashBytes !== "") apiParams.path_hash_bytes = pathHashBytes;
       if (pathNode) apiParams.path_node = pathNode;
       if (source) apiParams.source = source;
+      if (routeType) apiParams.route_type = routeType;
+      Object.assign(apiParams, dateRange.toApi());
+      // The API goes back a week unless told where to start.
+      if (apiParams.until && !apiParams.since) {
+        apiParams.since = new Date(0).toISOString();
+      }
       if (observedBy) apiParams.observed_by = observedBy;
 
       const [groupsData, channelsData] = await Promise.all([
@@ -257,12 +278,20 @@ export function Packets() {
     path_hash_bytes: pathHashBytes,
     path_node: pathNode,
     source,
+    route_type: routeType,
+    ...dateRange.params,
     observed_by: observerFilter.param,
     limit: String(limit),
   };
   const noneFound = t("common.no_entity_found", {
     entity: t("entities.packets").toLowerCase(),
   });
+
+  const routeTypeOptions = [
+    { value: "", label: t("common.all") },
+    { value: FLOOD, label: t("packets.route_type_flood") },
+    { value: DIRECT, label: t("packets.route_type_direct") },
+  ];
 
   return (
     <div>
@@ -281,16 +310,15 @@ export function Packets() {
 
       {filterPanel.open && (
         <div className="mb-4">
-          <FilterForm basePath="/packets" keep={["source"]}>
-            <FilterField label={t("common.search")}>
-              <input
-                type="text"
-                name="search"
-                defaultValue={search}
-                placeholder={t("common.search_placeholder")}
-                className="input input-sm w-80"
-              />
-            </FilterField>
+          <FilterForm basePath="/packets">
+            <FilterSearch
+              value={search}
+              placeholder={t("packets.search_placeholder")}
+            />
+            <DateRangeField
+              range={dateRange.range}
+              defaultLabel={t("time.last_n_days", { n: 7 })}
+            />
             <FilterField
               label={t("packets.filter_event_type")}
               className="max-w-48"
@@ -349,14 +377,63 @@ export function Packets() {
                 className="input input-sm w-32 font-mono"
               />
             </FilterField>
+            <FilterField label={t("packets.filter_source")}>
+              <input
+                type="text"
+                name="source"
+                defaultValue={source}
+                pattern="[0-9A-Fa-f]{8,64}"
+                title={t("packets.filter_source_help")}
+                className="input input-sm w-40 font-mono"
+              />
+            </FilterField>
+            <FilterField label={t("packets.col_route_type")} className="max-w-48">
+              <FilterSelect
+                name="route_type"
+                defaultValue={routeType}
+                onChange={autoSubmit}
+                options={routeTypeOptions}
+              />
+            </FilterField>
           </FilterForm>
         </div>
       )}
 
       <ObserverFilter {...observerFilter.filter} />
-      <LinkedFilters
+      <ActiveFilters
         basePath="/packets"
         filters={[
+          { param: "search", label: t("common.search"), value: search },
+          dateRange.filter,
+          {
+            param: "event_type",
+            label: t("packets.filter_event_type"),
+            value: eventType,
+          },
+          {
+            param: "channel_idx",
+            label: t("entities.channel"),
+            value: channelNames.get(Number(channelIdx)) ?? channelIdx,
+          },
+          {
+            param: "path_hash_bytes",
+            label: t("packets.filter_path_width"),
+            value:
+              pathHashBytes &&
+              t("packets.path_width_bytes", { count: Number(pathHashBytes) }),
+          },
+          {
+            param: "path_node",
+            label: t("packets.filter_path_node"),
+            value: pathNode,
+          },
+          {
+            param: "route_type",
+            label: t("packets.col_route_type"),
+            value:
+              routeTypeOptions.find(({ value }) => value === routeType)?.label ??
+              routeType,
+          },
           {
             param: "source",
             label: t("packets.col_source"),
@@ -387,7 +464,9 @@ export function Packets() {
 
           <div className="lg:hidden space-y-3">
             {packets.length === 0 ? (
-              <EmptyState>{noneFound}</EmptyState>
+              <EmptyState>
+                <NoMatches basePath="/packets">{noneFound}</NoMatches>
+              </EmptyState>
             ) : (
               packets.map((p, i) => (
                 <LinkRow
@@ -452,7 +531,9 @@ export function Packets() {
               </thead>
               <tbody>
                 {packets.length === 0 ? (
-                  <EmptyRow colSpan={5}>{noneFound}</EmptyRow>
+                  <EmptyRow colSpan={5}>
+                    <NoMatches basePath="/packets">{noneFound}</NoMatches>
+                  </EmptyRow>
                 ) : (
                   packets.map((p, i) => (
                     <LinkRow
@@ -490,6 +571,7 @@ export function Packets() {
           <Pagination
             page={page}
             totalPages={totalPages}
+            total={total}
             basePath="/packets"
             params={{ ...filterParams, sort, order }}
           />

@@ -19,6 +19,9 @@ class TopologyNode(BaseModel):
 class RepeaterStats(BaseModel):
     """Relay activity for one resolved node, or one unresolved hash."""
 
+    rank: int = Field(
+        description="Place by packet_count, whatever the search and sort order"
+    )
     node: Optional[TopologyNode] = Field(
         None, description="The relaying node; null for an unmatched hash"
     )
@@ -46,7 +49,7 @@ class RepeaterList(BaseModel):
     unmatched_packets: int = Field(
         description="Relayed packets with a hop that several nodes could own"
     )
-    total: int = Field(description="Number of ranked entries before limiting")
+    total: int = Field(description="Number of matching entries before limiting")
     ambiguous_count: int = Field(
         description="Hashes with unmatched packets, whether or not they are listed"
     )

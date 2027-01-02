@@ -36,3 +36,13 @@ const observedAdvertsUrl = observedUrl("/advertisements");
 /** Adverts of every route type; the page itself starts with flood only. */
 export const advertsUrl = (params: Params = {}) =>
   observedAdvertsUrl({ route_type: "all", ...params });
+
+/** A channel has no page; it leads to its messages, or its packets without those. */
+export function channelUrl(
+  idx: number,
+  features: Record<string, boolean> = {},
+): string | null {
+  if (features.messages !== false) return messagesUrl({ channel_idx: idx });
+  if (features.packets !== false) return packetsUrl({ channel_idx: idx });
+  return null;
+}

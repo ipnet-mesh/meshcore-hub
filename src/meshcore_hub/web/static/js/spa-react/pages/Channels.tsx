@@ -10,7 +10,9 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { Loading, ErrorAlert } from "@/components/Alerts";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
-import { messagesUrl, packetsUrl } from "@/utils/links";
+import { InstantSearch, useInstantSearch } from "@/components/InstantSearch";
+import { NoMatches } from "@/components/NoMatches";
+import { channelUrl, packetsUrl } from "@/utils/links";
 import { LinkRow } from "@/components/LinkRow";
 import { MeshQrCode } from "@/components/MeshQrCode";
 import { Modal } from "@/components/Modal";
@@ -67,12 +69,7 @@ function ChannelCard({
   const features = useFeatures();
   const params = { channel_idx: parseInt(channel.channel_hash, 16) };
   const packetsEnabled = features?.packets !== false;
-  const mainUrl =
-    features?.messages !== false
-      ? messagesUrl(params)
-      : packetsEnabled
-        ? packetsUrl(params)
-        : null;
+  const mainUrl = channelUrl(params.channel_idx, features);
 
   return (
     <LinkRow
@@ -316,7 +313,9 @@ export function Channels() {
     queryFn: ({ signal }) =>
       apiGet<ChannelListResponse>("/api/v1/channels", {}, { signal }),
   });
-  const channels = data?.items ?? [];
+  const { search, setSearch, matches } = useInstantSearch();
+  const all = data?.items ?? [];
+  const channels = all.filter((channel) => matches(channel.name));
   const error = queryError ? queryError.message : null;
   const [modal, setModal] = useState<ModalState | null>(null);
 
@@ -384,23 +383,26 @@ export function Channels() {
 
       {error && <ErrorAlert message={error} />}
 
-      {isAdmin && (
-        <div className="flex justify-end mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        {all.length > 0 && <InstantSearch value={search} onChange={setSearch} />}
+        {isAdmin && (
           <button
             data-testid="add-channel"
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary btn-sm ml-auto"
             onClick={() => setModal({ type: "add" })}
           >
             <IconPlus className="h-4 w-4" /> {t("channels.add_channel")}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {channels.length === 0 && (
         <EmptyState>
-          {t("common.no_entity_found", {
-            entity: t("entities.channels").toLowerCase(),
-          })}
+          <NoMatches basePath="/channels">
+            {t("common.no_entity_found", {
+              entity: t("entities.channels").toLowerCase(),
+            })}
+          </NoMatches>
         </EmptyState>
       )}
 

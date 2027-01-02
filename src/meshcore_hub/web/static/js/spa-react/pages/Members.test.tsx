@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Members } from "@/pages/Members";
@@ -45,6 +45,31 @@ describe("Members", () => {
     await waitFor(() => {
       expect(screen.getByText("members_page.empty_state")).toBeInTheDocument();
     });
+  });
+
+  it("searches names, callsigns and nodes", async () => {
+    mockProfiles({
+      items: [
+        ...PROFILES.items,
+        {
+          id: "4",
+          name: "Carol",
+          roles: ["member"],
+          adopted_nodes: [{ public_key: "aa", name: "Hilltop" }],
+        } as (typeof PROFILES.items)[number],
+      ],
+    });
+    renderWithProviders(<Members />, { route: "/members?search=ab1" });
+    const shown = () =>
+      screen
+        .queryAllByTestId("member-card")
+        .map((card) => card.getAttribute("data-profile-name"));
+    const search = await screen.findByTestId("instant-search");
+    expect(shown()).toEqual(["Alice"]);
+    fireEvent.change(search, { target: { value: "hill carol" } });
+    expect(shown()).toEqual(["Carol"]);
+    fireEvent.change(search, { target: { value: "" } });
+    expect(shown()).toEqual(["Alice", "Bob", "Carol"]);
   });
 
   it("shows an error alert on fetch failure", async () => {

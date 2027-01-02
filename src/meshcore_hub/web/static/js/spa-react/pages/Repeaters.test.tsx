@@ -11,12 +11,14 @@ const node = (letter: string, name: string) => ({
   adv_type: "repeater",
 });
 const stats = {
+  rank: 21,
   packet_count: 12,
   inferred_count: 0,
   share: 0.5,
   daily_average: 2,
   last_seen: "2026-01-01T00:00:00Z",
 };
+const DEFAULTS = { search: "", sort: "packets", order: "desc" };
 const LIST = {
   days: 7,
   total_packets: 24,
@@ -56,6 +58,7 @@ describe("Repeaters", () => {
       include_ambiguous: false,
       include_unknown: false,
       limit: 20,
+      ...DEFAULTS,
     };
     renderWithProviders(<Repeaters />, { route: "/repeaters?days=30&page=2" });
     await screen.findByText("Alpha");
@@ -109,7 +112,7 @@ describe("Repeaters", () => {
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",
-        { days: 30, include_ambiguous: false, include_unknown: false, limit: 20, offset: 0 },
+        { ...DEFAULTS, days: 30, include_ambiguous: false, include_unknown: false, limit: 20, offset: 0 },
         expect.anything(),
       );
     });
@@ -118,7 +121,7 @@ describe("Repeaters", () => {
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",
-        { days: 30, include_ambiguous: false, include_unknown: true, limit: 20, offset: 0 },
+        { ...DEFAULTS, days: 30, include_ambiguous: false, include_unknown: true, limit: 20, offset: 0 },
         expect.anything(),
       );
     });
@@ -159,7 +162,7 @@ describe("Repeaters", () => {
     await waitFor(() => {
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/topology/repeaters",
-        { days: 7, include_ambiguous: true, include_unknown: true, limit: 20, offset: 0 },
+        { ...DEFAULTS, days: 7, include_ambiguous: true, include_unknown: true, limit: 20, offset: 0 },
         expect.anything(),
       );
     });
@@ -173,13 +176,24 @@ describe("Repeaters", () => {
     await screen.findByText("Alpha");
     expect(get).toHaveBeenCalledWith(
       "/api/v1/topology/repeaters",
-      { days: 30, include_ambiguous: false, include_unknown: false, limit: 20, offset: 20 },
+      { ...DEFAULTS, days: 30, include_ambiguous: false, include_unknown: false, limit: 20, offset: 20 },
       expect.anything(),
     );
     expect(screen.getAllByTestId("list-row")[0]).toHaveTextContent(/^21/);
     expect(screen.getByTestId("pagination-next")).toHaveAttribute(
       "href",
-      "/repeaters?page=3&days=30&limit=20",
+      "/repeaters?page=3&days=30&limit=20&sort=packets&order=desc",
+    );
+  });
+
+  it("sorts by column, with the most packets first", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue(LIST);
+    renderWithProviders(<Repeaters />, {
+      route: "/repeaters?sort=name&order=asc&search=al&page=2",
+    });
+    expect(await screen.findByTestId("sort-header-packets")).toHaveAttribute(
+      "href",
+      "/repeaters?search=al&days=7&limit=20&sort=packets&order=desc",
     );
   });
 

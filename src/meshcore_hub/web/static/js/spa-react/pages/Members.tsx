@@ -1,38 +1,17 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useAppConfig } from "@/context/AppConfigContext";
-import { apiGet } from "@/utils/api";
-import { qk } from "@/utils/queryKeys";
 import { formatNumber, resolveNodeName } from "@/utils/format";
 import { Loading, ErrorAlert } from "@/components/Alerts";
 import { CallsignBadge, RoleBadge } from "@/components/Badges";
 import { EmptyState } from "@/components/EmptyState";
+import { InstantSearch, useInstantSearch } from "@/components/InstantSearch";
 import { LinkRow } from "@/components/LinkRow";
+import { NoMatches } from "@/components/NoMatches";
 import { PageHeader } from "@/components/PageHeader";
 import { IconAntenna, IconMembers, IconUsers } from "@/components/icons";
+import { useProfiles, type MemberProfile } from "@/hooks/useProfiles";
 import { usePageTitle } from "@/hooks/usePageTitle";
-
-interface MemberNode {
-  public_key: string;
-  name?: string | null;
-}
-
-interface MemberProfile {
-  id: string;
-  name?: string | null;
-  callsign?: string | null;
-  description?: string | null;
-  url?: string | null;
-  roles?: string[] | null;
-  node_count?: number | null;
-  adopted_nodes?: MemberNode[] | null;
-}
-
-interface ProfilesResponse {
-  items?: MemberProfile[] | null;
-}
 
 function ProfileTile({ profile }: { profile: MemberProfile }) {
   const { t } = useTranslation();
@@ -132,32 +111,12 @@ function ProfileGroup({
 
 export function Members() {
   const { t } = useTranslation();
-  const config = useAppConfig();
   usePageTitle("entities.members");
+  const { search, setSearch, matches } = useInstantSearch();
+  const { loaded, error, visible, operators, members } = useProfiles();
 
-  const { data, error: queryError } = useQuery({
-    queryKey: qk.profiles.list({ limit: 500 }),
-    queryFn: async ({ signal }) => {
-      const resp = await apiGet<ProfilesResponse>(
-        "/api/v1/user/profiles",
-        { limit: 500 },
-        { signal },
-      );
-      return resp.items || [];
-    },
-  });
-  const profiles = data ?? null;
-  const error = queryError ? queryError.message : null;
-
-  if (error) return <ErrorAlert message={error} />;
-  if (profiles === null) return <Loading />;
-
-  const roleNames = config.role_names || {};
-  const operatorRole = roleNames.operator || "operator";
-  const memberRole = roleNames.member || "member";
-  const testRole = roleNames.test || "test";
-
-  const visible = profiles.filter((p) => !p.roles || !p.roles.includes(testRole));
+  if (error) return <ErrorAlert message={error.message} />;
+  if (!loaded) return <Loading />;
 
   if (visible.length === 0) {
     return (
@@ -171,17 +130,17 @@ export function Members() {
     );
   }
 
-  const byName = (a: MemberProfile, b: MemberProfile) =>
-    (a.name || "").localeCompare(b.name || "");
-  const operators = visible
-    .filter((p) => !!p.roles && p.roles.includes(operatorRole))
-    .sort(byName);
-  const members = visible
-    .filter(
-      (p) =>
-        !!p.roles && p.roles.includes(memberRole) && !p.roles.includes(operatorRole),
-    )
-    .sort(byName);
+  const found = (profiles: MemberProfile[]) =>
+    profiles.filter((profile) =>
+      matches(
+        profile.name,
+        profile.callsign,
+        profile.description,
+        ...(profile.adopted_nodes ?? []).map((node) => node.name),
+      ),
+    );
+  const foundOperators = found(operators);
+  const foundMembers = found(members);
 
   return (
     <>
@@ -192,7 +151,18 @@ export function Members() {
             entity: t("entities.members").toLowerCase(),
           })}
         </span>
+        <InstantSearch value={search} onChange={setSearch} />
       </PageHeader>
+
+      {foundOperators.length + foundMembers.length === 0 && (
+        <EmptyState>
+          <NoMatches basePath="/members">
+            {t("common.no_entity_found", {
+              entity: t("entities.members").toLowerCase(),
+            })}
+          </NoMatches>
+        </EmptyState>
+      )}
 
       <ProfileGroup
         title={t("members_page.operators")}
@@ -201,7 +171,7 @@ export function Members() {
             <IconAntenna className="h-6 w-6" />
           </span>
         }
-        profiles={operators}
+        profiles={foundOperators}
       />
       <ProfileGroup
         title={t("members_page.members")}
@@ -210,7 +180,7 @@ export function Members() {
             <IconUsers className="h-6 w-6" />
           </span>
         }
-        profiles={members}
+        profiles={foundMembers}
       />
     </>
   );

@@ -273,6 +273,19 @@ export function IconLogout(props: IconProps) {
   );
 }
 
+export function IconSearch(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M21 21l-5.2-5.2m2.2-5.3a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z"
+      />
+    </svg>
+  );
+}
+
 export function IconFilter(props: IconProps) {
   return (
     <svg {...base(props)}>

@@ -229,6 +229,32 @@ def _hash_counts(
     return counts, covered or 0
 
 
+def _matches(entry: RepeaterStats, text: str) -> bool:
+    """Whether a repeater, or a node that may own its hash, fits the search."""
+    nodes = [entry.node] if entry.node else entry.candidates
+    return any(
+        text in (node.name or "").lower() or node.public_key.startswith(text)
+        for node in nodes
+    ) or any(node_hash.lower().startswith(text) for node_hash in entry.hashes)
+
+
+def _sorted_repeaters(
+    ranked: list[RepeaterStats], sort: Optional[str], order: Optional[str]
+) -> list[RepeaterStats]:
+    """Reorder a ranking, most packets first unless asked otherwise."""
+    if sort == "name":
+        # Unnamed entries go last either way.
+        named = [e for e in ranked if e.node and e.node.name]
+        named.sort(
+            key=lambda e: (e.node.name or "").lower() if e.node else "",
+            reverse=order == "desc",
+        )
+        return named + [e for e in ranked if not (e.node and e.node.name)]
+    if sort == "last_seen":
+        return sorted(ranked, key=lambda e: e.last_seen, reverse=order != "asc")
+    return ranked[::-1] if order == "asc" else ranked
+
+
 @router.get("/repeaters", response_model=RepeaterList)
 @cached("topology/repeaters")
 def list_repeaters(
@@ -247,6 +273,13 @@ def list_repeaters(
     include_unknown: bool = Query(
         False, description="Also list hashes that match no known node"
     ),
+    search: Optional[str] = Query(
+        None, description="Search in node names, or the start of keys and hashes"
+    ),
+    sort: Optional[str] = Query(
+        None, description="Sort column: packets, name, last_seen"
+    ),
+    order: Optional[str] = Query(None, description="asc or desc"),
 ) -> RepeaterList:
     """Rank repeaters by the distinct flood packets they relayed.
 
@@ -274,6 +307,7 @@ def list_repeaters(
         inferred: int = 0,
     ) -> RepeaterStats:
         return RepeaterStats(
+            rank=0,
             node=_to_schema(node) if node else None,
             hashes=sorted(hashes, key=len),
             status=status,
@@ -356,6 +390,11 @@ def list_repeaters(
     ranked.sort(
         key=lambda e: (-e.packet_count, e.node.public_key if e.node else e.hashes[0])
     )
+    for rank, ranked_entry in enumerate(ranked, start=1):
+        ranked_entry.rank = rank
+    if search:
+        ranked = [e for e in ranked if _matches(e, search.strip().lower())]
+    ranked = _sorted_repeaters(ranked, sort, order)
     return RepeaterList(
         days=days,
         total_packets=total_packets,

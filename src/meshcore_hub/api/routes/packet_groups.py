@@ -76,6 +76,10 @@ def list_packet_groups(
     observed_by: Optional[list[str]] = Query(
         None, description="Filter by observer node public keys"
     ),
+    route_type: Optional[str] = Query(
+        None,
+        description="Comma-separated route types (flood, transport_flood, direct, transport_direct)",
+    ),
     since: Optional[datetime] = Query(None, description="Start timestamp"),
     until: Optional[datetime] = Query(None, description="End timestamp"),
     sort: Optional[str] = Query(
@@ -99,14 +103,7 @@ def list_packet_groups(
 
     # Default time window — keeps GROUP BY bounded when no explicit since/until.
     if since is None:
-        if search:
-            since = datetime.now(timezone.utc) - timedelta(
-                days=SEARCH_DEFAULT_WINDOW_DAYS
-            )
-        else:
-            since = datetime.now(timezone.utc) - timedelta(
-                days=SEARCH_DEFAULT_WINDOW_DAYS
-            )
+        since = datetime.now(timezone.utc) - timedelta(days=SEARCH_DEFAULT_WINDOW_DAYS)
 
     ObserverNode = aliased(Node)
 
@@ -194,6 +191,11 @@ def list_packet_groups(
         group_query = group_query.where(RawPacket.received_at <= until)
 
     group_query = group_query.group_by(RawPacket.packet_hash)
+
+    if route_type:
+        # Receptions can differ, so test the group and keep its counts complete.
+        types = [t.strip().lower() for t in route_type.split(",") if t.strip()]
+        group_query = group_query.having(func.bool_or(RawPacket.route_type.in_(types)))
 
     if path_hash_bytes is not None:
         group_query = group_query.having(

@@ -129,6 +129,27 @@ export function FilterField({
   );
 }
 
+export function FilterSearch({
+  value,
+  placeholder,
+}: {
+  value: string;
+  placeholder?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <FilterField label={t("common.search")}>
+      <input
+        type="text"
+        name="search"
+        defaultValue={value}
+        placeholder={placeholder ?? t("common.search_placeholder")}
+        className="input input-sm w-80 max-w-full"
+      />
+    </FilterField>
+  );
+}
+
 interface FilterSelectOption {
   value: string;
   label: string;

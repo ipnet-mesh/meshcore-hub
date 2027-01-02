@@ -32,6 +32,9 @@ interface SortableTableHeaderProps {
   currentOrder: string;
   basePath: string;
   params?: Record<string, string | string[]>;
+  /** Order of the first click. */
+  firstOrder?: "asc" | "desc";
+  className?: string;
 }
 
 export function SortableTableHeader({
@@ -41,12 +44,14 @@ export function SortableTableHeader({
   currentOrder,
   basePath,
   params = {},
+  firstOrder = "asc",
+  className,
 }: SortableTableHeaderProps) {
   let indicator = "";
   let nextOrder: string;
 
   if (currentSort !== sortKey) {
-    nextOrder = "asc";
+    nextOrder = firstOrder;
   } else if (currentOrder === "asc") {
     nextOrder = "desc";
     indicator = " \u25B4";
@@ -65,7 +70,7 @@ export function SortableTableHeader({
         : "descending";
 
   return (
-    <th aria-sort={ariaSort}>
+    <th aria-sort={ariaSort} className={className}>
       <Link
         to={url}
         data-testid={`sort-header-${sortKey}`}
