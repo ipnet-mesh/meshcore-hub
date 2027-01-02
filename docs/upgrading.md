@@ -17,6 +17,16 @@ On by default and non-breaking. The collector now records a permanent summary of
 - **Loading:** each card loads by itself, so one slow or failed request no longer blocks the page.
 - **Route history:** the oldest day within raw packet retention was recounted while its packets were being deleted, so its permanent record could be too low. Days already affected stay as they are.
 
+### Going back to v0.24.0
+
+Back up the database before upgrading. v0.24.0 does not recognise the new database revision, so its `migrate` service fails and the other services do not start. To go back, stop the collector, API and web services, then downgrade **using the v0.25.0 image** before switching `IMAGE_VERSION`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile core run --rm migrate db downgrade --revision a2d0aea36474
+```
+
+This deletes the long-range statistics, and days no longer held cannot be recorded again. Nodes, messages, adverts and packets are kept.
+
 ## v0.24.0
 
 Site-wide search, more filters, and links between related pages. There are no migrations or settings to change.

@@ -246,6 +246,11 @@ The web dashboard supports OIDC/OAuth2 authentication for admin access. When ena
 | GET    | `/api/v1/dashboard/activity`         | Get daily advertisement activity  |
 | GET    | `/api/v1/dashboard/message-activity` | Get daily message activity        |
 | GET    | `/api/v1/dashboard/node-count`       | Get cumulative node count history |
+| GET    | `/api/v1/dashboard/trends/{metric}`  | Get a metric over a chosen period |
+| GET    | `/api/v1/dashboard/breakdown/{kind}` | Get packets or messages by kind   |
+| GET    | `/api/v1/dashboard/busiest-hours`    | Get average activity by hour of week |
+| GET    | `/api/v1/dashboard/top-nodes`        | Get the most active nodes         |
+| GET    | `/api/v1/dashboard/records`          | Get all-time totals and busiest days |
 
 ## Development
 
