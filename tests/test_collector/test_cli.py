@@ -748,3 +748,27 @@ class TestRouteSeedImport:
             )
             assert len(nodes) == 2
         db.dispose()
+
+
+@pytest.mark.parametrize("flag,cleared", [("--stats", True), ("--messages", False)])
+def test_truncate_stats(db_url, db_schema, monkeypatch, flag, cleared):
+    """Long-range statistics are only cleared on request."""
+    import datetime as dt
+
+    from meshcore_hub.common.models import ActivityDay
+
+    monkeypatch.setenv("DATABASE_SCHEMA", db_schema)
+    db = DatabaseManager(db_url, schema=db_schema)
+    db.create_tables()
+    _truncate_all(db.engine)
+    try:
+        with db.session_scope() as session:
+            session.add(ActivityDay(date=dt.date(2026, 7, 1)))
+        result = _invoke_channel_cmd(CliRunner(), db_url, ["truncate", flag, "--yes"])
+        assert result.exit_code == 0
+        with db.session_scope() as session:
+            row = session.get(ActivityDay, dt.date(2026, 7, 1))
+            assert (row is None) == cleared
+    finally:
+        _truncate_all(db.engine)
+        db.dispose()

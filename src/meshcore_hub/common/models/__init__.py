@@ -1,6 +1,11 @@
 """SQLAlchemy database models."""
 
 from meshcore_hub.common.models.base import Base, TimestampMixin
+from meshcore_hub.common.models.activity_stats import (
+    ActivityDay,
+    ActivityHourly,
+    NodeActivityDaily,
+)
 from meshcore_hub.common.models.node import Node
 from meshcore_hub.common.models.node_tag import NodeTag
 from meshcore_hub.common.models.message import Message
@@ -38,6 +43,9 @@ from meshcore_hub.common.models.route_result_history import RouteResultHistory
 __all__ = [
     "Base",
     "TimestampMixin",
+    "ActivityDay",
+    "ActivityHourly",
+    "NodeActivityDaily",
     "Node",
     "NodeTag",
     "Message",

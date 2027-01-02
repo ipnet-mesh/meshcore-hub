@@ -1136,6 +1136,12 @@ def cleanup_cmd(
     help="Truncate event_logs table",
 )
 @click.option(
+    "--stats",
+    is_flag=True,
+    default=False,
+    help="Truncate the long-range dashboard statistics",
+)
+@click.option(
     "--all",
     "truncate_all",
     is_flag=True,
@@ -1157,6 +1163,7 @@ def truncate_cmd(
     telemetry: bool,
     trace_paths: bool,
     event_logs: bool,
+    stats: bool,
     truncate_all: bool,
     yes: bool,
 ) -> None:
@@ -1185,6 +1192,7 @@ def truncate_cmd(
             "telemetry": True,
             "trace_paths": True,
             "event_logs": True,
+            "stats": True,
         }
     else:
         tables_to_clear = {
@@ -1194,6 +1202,7 @@ def truncate_cmd(
             "telemetry": telemetry,
             "trace_paths": trace_paths,
             "event_logs": event_logs,
+            "stats": stats,
         }
 
     # Check if any tables selected
@@ -1234,10 +1243,13 @@ def truncate_cmd(
 
     from meshcore_hub.common.database import DatabaseManager
     from meshcore_hub.common.models import (
+        ActivityDay,
+        ActivityHourly,
         Advertisement,
         EventLog,
         Message,
         Node,
+        NodeActivityDaily,
         NodeTag,
         Telemetry,
         TracePath,
@@ -1268,6 +1280,11 @@ def truncate_cmd(
         if tables_to_clear.get("event_logs"):
             result = session.execute(delete(EventLog))
             cleared.append(f"event_logs: {result.rowcount} rows")  # type: ignore[attr-defined]
+
+        if tables_to_clear.get("stats"):
+            for model in (ActivityHourly, ActivityDay, NodeActivityDaily):
+                result = session.execute(delete(model))
+                cleared.append(f"{model.__tablename__}: {result.rowcount} rows")  # type: ignore[attr-defined]
 
         if tables_to_clear.get("nodes"):
             tag_result = session.execute(delete(NodeTag))

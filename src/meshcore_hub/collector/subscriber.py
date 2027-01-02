@@ -34,6 +34,10 @@ logger = logging.getLogger(__name__)
 
 _PATH_STATS_STARTUP_DELAY_SECONDS = 15
 
+# Recording a day needs no tuning: a pass with nothing due is a few quick queries.
+_ACTIVITY_STATS_STARTUP_DELAY_SECONDS = 15
+_ACTIVITY_STATS_INTERVAL_SECONDS = 600
+
 
 # Handler type: receives (public_key, event_type, payload, db_manager),
 # returns the underlying event's event_hash (or None) so the subscriber can
@@ -127,6 +131,7 @@ class Subscriber(LetsMeshNormalizer):
         self._route_history_backfill_thread: Optional[threading.Thread] = None
         # Background packet path summaries (repeater insights / topology)
         self._path_stats_thread: Optional[threading.Thread] = None
+        self._activity_stats_thread: Optional[threading.Thread] = None
         # Load initial channel keys from database
         self._include_test_channel = self._load_channel_keys_from_db()
         self._letsmesh_decoder = LetsMeshPacketDecoder(
@@ -496,7 +501,9 @@ class Subscriber(LetsMeshNormalizer):
             """Run async cleanup tasks in background thread."""
             from meshcore_hub.common.config import CollectorSettings
 
-            path_stats_days = CollectorSettings().path_stats_retention_days
+            settings = CollectorSettings()
+            path_stats_days = settings.path_stats_retention_days
+            node_activity_days = settings.node_activity_retention_days
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
 
@@ -538,6 +545,9 @@ class Subscriber(LetsMeshNormalizer):
                                                 self._raw_packet_retention_days
                                             ),
                                             path_stats_retention_days=path_stats_days,
+                                            node_activity_retention_days=(
+                                                node_activity_days
+                                            ),
                                         )
                                         logger.info(
                                             "Event cleanup completed: %s", stats
@@ -831,6 +841,53 @@ class Subscriber(LetsMeshNormalizer):
             if self._path_stats_thread.is_alive():
                 logger.warning("Path statistics thread did not stop cleanly")
 
+    def _start_activity_stats_scheduler(self) -> None:
+        """Start background thread that records each completed day's activity."""
+        purging = self._cleanup_enabled
+        event_days = self._cleanup_retention_days if purging else None
+        packet_days = self._raw_packet_retention_days if purging else None
+        if self._raw_packet_capture_enabled and packet_days == 1:
+            logger.warning(
+                "Packet statistics need RAW_PACKET_RETENTION_DAYS of at least 2: "
+                "packets are purged before their day is complete"
+            )
+
+        def run_activity_stats_loop() -> None:
+            """Periodically record days that have ended."""
+            from meshcore_hub.collector.activity_stats import run_activity_stats
+
+            delay = _ACTIVITY_STATS_STARTUP_DELAY_SECONDS
+            while self._running:
+                for _ in range(delay):
+                    if not self._running:
+                        break
+                    time.sleep(1)
+                if self._running:
+                    try:
+                        days = run_activity_stats(
+                            self.db,
+                            event_retention_days=event_days,
+                            packet_retention_days=packet_days,
+                            capture_packets=self._raw_packet_capture_enabled,
+                        )
+                        if days:
+                            logger.info("Activity statistics recorded %d days", days)
+                    except Exception as e:
+                        logger.error("Activity statistics error: %s", e, exc_info=True)
+                delay = _ACTIVITY_STATS_INTERVAL_SECONDS
+
+        self._activity_stats_thread = threading.Thread(
+            target=run_activity_stats_loop, daemon=True, name="activity-stats"
+        )
+        self._activity_stats_thread.start()
+
+    def _stop_activity_stats_scheduler(self) -> None:
+        """Stop the activity statistics thread."""
+        if self._activity_stats_thread and self._activity_stats_thread.is_alive():
+            self._activity_stats_thread.join(timeout=5.0)
+            if self._activity_stats_thread.is_alive():
+                logger.warning("Activity statistics thread did not stop cleanly")
+
     def start(self) -> None:
         """Start the subscriber."""
         logger.info("Starting collector subscriber")
@@ -909,6 +966,7 @@ class Subscriber(LetsMeshNormalizer):
 
         # Start packet path summaries (no-op when disabled)
         self._start_path_stats_scheduler()
+        self._start_activity_stats_scheduler()
 
         # Start health reporter for Docker health checks
         self._health_reporter = HealthReporter(
@@ -959,6 +1017,7 @@ class Subscriber(LetsMeshNormalizer):
 
         # Stop packet path summaries
         self._stop_path_stats_scheduler()
+        self._stop_activity_stats_scheduler()
 
         # Stop webhook processor
         self._stop_webhook_processor()

@@ -17,6 +17,7 @@ from meshcore_hub.common.models import (
     EventObserver,
     Message,
     Node,
+    NodeActivityDaily,
     NodeTag,
     RawPacket,
     Telemetry,
@@ -633,3 +634,36 @@ async def test_cleanup_path_stats_uses_own_retention(async_db_session: AsyncSess
     assert stats.path_stats_deleted == 2
     remaining = await async_db_session.scalars(select(PathLinkDaily.packet_count))
     assert remaining.all() == [40]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("days,kept", [(0, 2), (365, 1)])
+async def test_cleanup_node_activity(
+    async_db_session: AsyncSession, days: int, kept: int
+) -> None:
+    """Per-node activity is kept for good unless a limit is set."""
+    today = datetime.now(timezone.utc).date()
+    for age in (1, 400):
+        async_db_session.add(
+            NodeActivityDaily(
+                date=today - timedelta(days=age),
+                public_key="a" * 64,
+                advert_count=1,
+                heard_count=0,
+            )
+        )
+    await async_db_session.commit()
+
+    for dry_run in (True, False):
+        stats = await cleanup_old_data(
+            async_db_session,
+            retention_days=30,
+            dry_run=dry_run,
+            node_activity_retention_days=days,
+        )
+        assert stats.node_activity_deleted == stats.total_deleted == 2 - kept
+
+    count = await async_db_session.scalar(
+        select(func.count()).select_from(NodeActivityDaily)
+    )
+    assert count == kept

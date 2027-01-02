@@ -2,6 +2,18 @@
 
 This guide covers upgrading from a previous MeshCore Hub release to the current version. Check the relevant version section below before upgrading.
 
+## v0.25.0
+
+### Long-range statistics
+
+On by default and non-breaking. The collector now records a permanent summary of each day's activity, so that it outlives the messages, adverts and packets themselves. See [statistics.md](statistics.md).
+
+- A migration adds three empty tables, `activity_hourly`, `activity_day` and `node_activity_daily`. The collector fills them with the complete days still held, starting about 15 seconds after it starts.
+- History cannot go back further than the data held at the time: about 30 days of messages and adverts, and one day of packets by default. Upgrade early if you want it to build up.
+- Node public keys are kept in the statistics after inactive nodes are removed. The new `NODE_ACTIVITY_RETENTION_DAYS` limits this; the default of `0` keeps them for good.
+- `RAW_PACKET_RETENTION_DAYS=1` is too short for packets to be recorded.
+- **Route history:** the oldest day within raw packet retention was recounted while its packets were being deleted, so its permanent record could be too low. Days already affected stay as they are.
+
 ## v0.24.0
 
 Site-wide search, more filters, and links between related pages. There are no migrations or settings to change.

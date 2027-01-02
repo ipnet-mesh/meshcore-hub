@@ -31,6 +31,7 @@ from meshcore_hub.common.models import (
     UserProfile,
 )
 from meshcore_hub.common.models.route_result_history import RouteResultHistory
+from meshcore_hub.common.route_types import flood_adverts
 from meshcore_hub.common.schemas.messages import (
     BreakdownBucket,
     ChannelMessage,
@@ -50,8 +51,6 @@ from meshcore_hub.common.schemas.routes import (
 )
 
 router = APIRouter()
-
-_FLOOD_ROUTE_TYPES = {"flood", "transport_flood"}
 
 
 def _dashboard_stats_key_builder(request: Request) -> str:
@@ -83,19 +82,6 @@ def _dashboard_routes_overview_key_builder(request: Request) -> str:
     member, operator, and admin callers — no role dimension in the key.
     """
     return f"dashboard/routes-overview:{sorted_query_string(request)}"
-
-
-def _flood_only_filter(
-    ad_model: type[Advertisement],
-) -> ColumnElement[bool]:
-    """Build a flood-only filter clause for advertisement queries.
-
-    Includes flood/transport_flood records and NULL (historical) records.
-    """
-    return or_(
-        ad_model.route_type.in_(_FLOOD_ROUTE_TYPES),
-        ad_model.route_type.is_(None),
-    )
 
 
 def _date_bucket_key(value: str | date | None) -> str | None:
@@ -179,7 +165,7 @@ def get_stats(
             func.sum(case((Advertisement.received_at >= seven_days_ago, 1), else_=0)),
         )
         .select_from(Advertisement)
-        .where(_flood_only_filter(Advertisement))
+        .where(flood_adverts())
     ).one()
     total_advertisements = adv_row[0] or 0
     advertisements_24h = adv_row[1] or 0
@@ -295,7 +281,7 @@ def get_recent_activity(
     recent_ads = (
         session.execute(
             select(Advertisement)
-            .where(_flood_only_filter(Advertisement))
+            .where(flood_adverts())
             .order_by(Advertisement.received_at.desc())
             .limit(10)
         )
@@ -446,7 +432,7 @@ def get_activity(
         )
         .where(Advertisement.received_at >= start_date)
         .where(Advertisement.received_at < end_date)
-        .where(_flood_only_filter(Advertisement))
+        .where(flood_adverts())
         .group_by(date_expr)
         .order_by(date_expr)
     )

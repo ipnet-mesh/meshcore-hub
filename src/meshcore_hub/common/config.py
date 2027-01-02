@@ -383,6 +383,14 @@ class CollectorSettings(CommonSettings):
         description="Days to retain daily relay/link summaries",
         ge=1,
     )
+    node_activity_retention_days: int = Field(
+        default=0,
+        description=(
+            "Days to retain per-node daily activity, which outlives the nodes "
+            "themselves. 0 keeps it forever."
+        ),
+        ge=0,
+    )
     path_link_max_km: float = Field(
         default=150.0,
         description=(

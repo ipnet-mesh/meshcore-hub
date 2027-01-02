@@ -22,7 +22,7 @@ where it can amortize a multi-day scan across the whole fleet.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -39,6 +39,7 @@ from meshcore_hub.collector.routes import (
 from meshcore_hub.common.config import get_collector_settings
 from meshcore_hub.common.database import DatabaseManager
 from meshcore_hub.common.models.route import Route
+from meshcore_hub.common.models.route_result_history import RouteResultHistory
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -123,6 +124,13 @@ def run_history_backfill(
     if window_days <= 0:
         return 0
 
+    # Packets received before this may have been purged.
+    complete_from = (
+        current - timedelta(days=settings.effective_raw_packet_retention_days)
+        if settings.data_retention_enabled
+        else None
+    )
+
     with db.session_scope() as session:
         routes = (
             session.execute(select(Route).where(Route.enabled.is_(True)))
@@ -133,7 +141,7 @@ def run_history_backfill(
         count = 0
         for route in routes:
             try:
-                _backfill_one(session, route, window_days, current)
+                _backfill_one(session, route, window_days, current, complete_from)
                 count += 1
             except Exception:
                 logger.exception(
@@ -145,16 +153,36 @@ def run_history_backfill(
         return count
 
 
-def _backfill_one(session: "Session", route: Route, days: int, now: datetime) -> None:
-    """Recompute persisted history for a single route + refresh ``quality_avg``."""
+def _backfill_one(
+    session: "Session",
+    route: Route,
+    days: int,
+    now: datetime,
+    complete_from: datetime | None,
+) -> None:
+    """Recompute persisted history for a single route + refresh ``quality_avg``.
+
+    Days starting before ``complete_from`` may be partly purged. They only fill
+    gaps, as recounting one would replace its full count with a lower one.
+    """
     today = now.date()
 
     # evaluate_route_history(include_today=False) yields N historical
     # calendar-day buckets ending yesterday — exactly the rows we persist.
     history = evaluate_route_history(session, route, days, include_today=False, now=now)
 
+    existing = set(
+        session.scalars(
+            select(RouteResultHistory.date).where(
+                RouteResultHistory.route_id == route.id
+            )
+        )
+    )
     for day, quality, state, matched_count in history:
         if day >= today:
+            continue
+        day_start = datetime.combine(day, time.min, tzinfo=timezone.utc)
+        if complete_from and day_start < complete_from and day in existing:
             continue
         upsert_route_history_row(
             session,
