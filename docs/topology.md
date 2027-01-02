@@ -61,10 +61,12 @@ Packets only carry the signal strength of the last hop into an observer. Links b
 
 | Endpoint | Parameters |
 | --- | --- |
-| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit`, `offset`, `observed_by` (observer public key, repeatable), `include_ambiguous` and `include_unknown` (default false) |
+| `GET /api/v1/topology/repeaters` | `days` (1-90, default 7), `limit`, `offset`, `observed_by` (observer public key, repeatable), `include_ambiguous` and `include_unknown` (default false), `search` (name, or start of a key or hash), `sort` (`packets`, `name`, `last_seen`), `order` |
 | `GET /api/v1/topology/nodes/{public_key}` | `days` |
 | `GET /api/v1/topology/links` | `days`, `min_packets` (default 3) |
-| `GET /api/v1/packet-groups` | `path_node`: 2, 4 or 6 hex characters; `source`: 8 to 64 hex characters of the sender's key; `observed_by`: observer public key, repeatable |
+| `GET /api/v1/packet-groups` | `path_node`: 2, 4 or 6 hex characters; `source`: 8 to 64 hex characters of the sender's key; `observed_by`: observer public key, repeatable; `route_type`: comma-separated |
+
+Each repeater has a `rank` by packets, which search and sorting do not change.
 
 `path_node` and `source` never match packets on channels the viewer cannot see, because their paths and senders are hidden.
 

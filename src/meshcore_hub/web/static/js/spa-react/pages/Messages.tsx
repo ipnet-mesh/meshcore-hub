@@ -19,12 +19,14 @@ import {
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useDateRange } from "@/hooks/useDateRange";
 import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { IconMessages } from "@/components/icons";
 import { Pagination } from "@/components/Pagination";
 import {
   FilterForm,
   FilterField,
+  FilterSearch,
   FilterSelect,
   autoSubmit,
 } from "@/components/FilterForm";
@@ -35,7 +37,9 @@ import {
 } from "@/components/ObserverBadges";
 import { Loading } from "@/components/Alerts";
 import { ChannelRef, NodeKeyRef, NodeRef } from "@/components/EntityLinks";
-import { LinkedFilters } from "@/components/LinkedFilters";
+import { ActiveFilters } from "@/components/ActiveFilters";
+import { DateRangeField } from "@/components/DateRangeField";
+import { NoMatches } from "@/components/NoMatches";
 import { LinkRow } from "@/components/LinkRow";
 import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
@@ -93,6 +97,8 @@ export function Messages() {
   const { formatDateTime, formatDateTimeShort } = useFormatDateTime();
   usePageTitle("entities.messages");
 
+  const search = searchParams.get("search") ?? "";
+  const dateRange = useDateRange();
   const messageType = searchParams.get("message_type") ?? "";
   const channelIdx = searchParams.get("channel_idx") ?? "";
   const pubkeyPrefix = searchParams.get("pubkey_prefix") ?? "";
@@ -116,7 +122,11 @@ export function Messages() {
   const observerFilter = useObserverFilter("/messages");
   const { observedBy } = observerFilter;
   const filterPanel = useFilterPanel(
-    messageType !== "" || channelIdx !== "" || includeSpam,
+    search !== "" ||
+      messageType !== "" ||
+      channelIdx !== "" ||
+      includeSpam ||
+      dateRange.active,
   );
 
   const { paused, toggle, intervalSeconds, refetchInterval } =
@@ -127,6 +137,8 @@ export function Messages() {
     queryKey: qk.messages.list({
       limit,
       offset,
+      search,
+      range: dateRange.range,
       messageType,
       channelIdx,
       pubkeyPrefix,
@@ -169,6 +181,8 @@ export function Messages() {
       const apiParams: Record<string, unknown> = {
         limit,
         offset,
+        search,
+        ...dateRange.toApi(),
         message_type: messageType,
         channel_idx: channelIdx,
         sort,
@@ -269,6 +283,8 @@ export function Messages() {
 
   const totalPages = total !== null ? Math.ceil(total / limit) : 0;
   const headerParams: Record<string, string> = {
+    search,
+    ...dateRange.params,
     message_type: messageType,
     channel_idx: channelIdx,
     pubkey_prefix: pubkeyPrefix,
@@ -285,6 +301,12 @@ export function Messages() {
   const emptyMessage = t("common.no_entity_found", {
     entity: t("entities.messages").toLowerCase(),
   });
+
+  const typeOptions = [
+    { value: "", label: t("common.all_types") },
+    { value: "contact", label: t("messages.type_direct") },
+    { value: "channel", label: t("messages.type_channel") },
+  ];
 
   return (
     <>
@@ -304,17 +326,18 @@ export function Messages() {
             basePath="/messages"
             keep={["pubkey_prefix", "packet_hash"]}
           >
+            <FilterSearch
+              value={search}
+              placeholder={t("messages.search_placeholder")}
+            />
+            <DateRangeField range={dateRange.range} />
             <FilterField label={t("common.type")}>
               <FilterSelect
                 name="message_type"
                 key={`message_type-${messageType}`}
                 defaultValue={messageType}
                 onChange={autoSubmit}
-                options={[
-                  { value: "", label: t("common.all_types") },
-                  { value: "contact", label: t("messages.type_direct") },
-                  { value: "channel", label: t("messages.type_channel") },
-                ]}
+                options={typeOptions}
               />
             </FilterField>
             <FilterField label={t("entities.channel")}>
@@ -367,9 +390,21 @@ export function Messages() {
       )}
 
       <ObserverFilter {...observerFilter.filter} />
-      <LinkedFilters
+      <ActiveFilters
         basePath="/messages"
         filters={[
+          { param: "search", label: t("common.search"), value: search },
+          dateRange.filter,
+          {
+            param: "message_type",
+            label: t("common.type"),
+            value: typeOptions.find(({ value }) => value === messageType)?.label,
+          },
+          {
+            param: "channel_idx",
+            label: t("entities.channel"),
+            value: channelLabels.get(Number(channelIdx)) ?? channelIdx,
+          },
           {
             param: "pubkey_prefix",
             label: t("common.from"),
@@ -409,7 +444,9 @@ export function Messages() {
 
           <div className="lg:hidden space-y-3">
             {items.length === 0 ? (
-              <EmptyState>{emptyMessage}</EmptyState>
+              <EmptyState>
+                <NoMatches basePath="/messages">{emptyMessage}</NoMatches>
+              </EmptyState>
             ) : (
               items.map((msg, idx) => {
                 const isChannel = msg.message_type === "channel";
@@ -520,7 +557,9 @@ export function Messages() {
               </thead>
               <tbody>
                 {items.length === 0 ? (
-                  <EmptyRow colSpan={5}>{emptyMessage}</EmptyRow>
+                  <EmptyRow colSpan={5}>
+                    <NoMatches basePath="/messages">{emptyMessage}</NoMatches>
+                  </EmptyRow>
                 ) : (
                   items.map((msg, idx) => {
                     const isChannel = msg.message_type === "channel";
@@ -585,6 +624,7 @@ export function Messages() {
           <Pagination
             page={page}
             totalPages={totalPages}
+            total={total}
             basePath="/messages"
             params={paginationParams}
           />

@@ -484,11 +484,47 @@ describe("Routes mine filter", () => {
       config: cfg,
       route: "/routes?mine=true",
     });
-    await screen.findByTestId("add-route");
-    fireEvent.click(screen.getByLabelText(/filters/i));
+    // The panel opens by itself to show the active filter.
     const toggle = (await screen.findByTestId(
       "routes-mine-toggle",
     )) as HTMLInputElement;
     expect(toggle.checked).toBe(true);
+  });
+});
+
+describe("Routes search", () => {
+  it("narrows the list by text and health, and can be undone", async () => {
+    const route = (id: string, from: string, quality: string, enabled = true) => ({
+      ...ROUTES.items[0],
+      id,
+      from_label: from,
+      quality_avg: quality,
+      enabled,
+    });
+    vi.spyOn(api, "apiGet").mockImplementation(async (path) => {
+      if (path === "/api/v1/routes") {
+        return {
+          items: [
+            route("r1", "North", "clear"),
+            route("r2", "South", "failing"),
+            route("r3", "West", "failing", false),
+          ],
+        };
+      }
+      return path.includes("/history") ? ROUTE_HISTORY : ROUTE_DETAIL;
+    });
+    renderWithProviders(<Routes />, { route: "/routes?health=failing" });
+    const shown = () =>
+      screen
+        .queryAllByTestId("route-card")
+        .map((card) => card.getAttribute("data-route-label")?.split(" ")[0]);
+    await waitFor(() => expect(shown()).toEqual(["South"]));
+
+    fireEvent.change(screen.getByTestId("instant-search"), {
+      target: { value: "north" },
+    });
+    expect(shown()).toEqual([]);
+    fireEvent.click(screen.getByTestId("clear-filters"));
+    expect(shown()).toEqual(["North", "South", "West"]);
   });
 });

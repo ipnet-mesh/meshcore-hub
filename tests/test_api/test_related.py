@@ -283,3 +283,29 @@ class TestListLinks:
         data = client_no_auth.get("/api/v1/dashboard/recent-activity").json()
         assert data["channel_messages"]["17"][0]["packet_hash"] == "H1"
         assert data["recent_advertisements"][0]["packet_hash"] == "H2"
+
+
+def test_packet_groups_by_route_type(client_no_auth, add_packet):
+    add_packet("MIXED", route_type="flood")
+    add_packet("MIXED", route_type="direct")
+    add_packet("FLOOD", route_type="transport_flood")
+    add_packet("NONE")
+
+    def found(route_type):
+        items = client_no_auth.get(
+            "/api/v1/packet-groups", params={"route_type": route_type}
+        ).json()["items"]
+        return {item["packet_hash"]: item["reception_count"] for item in items}
+
+    assert found("flood,transport_flood") == {"MIXED": 2, "FLOOD": 1}
+    assert found("direct,transport_direct") == {"MIXED": 2}
+
+
+def test_message_search_is_literal(client_no_auth, api_db_session):
+    for text in ("50% off", "500 off"):
+        api_db_session.add(
+            Message(message_type="contact", text=text, received_at=_now())
+        )
+    api_db_session.commit()
+    body = client_no_auth.get("/api/v1/messages", params={"search": "50% O"}).json()
+    assert [item["text"] for item in body["items"]] == ["50% off"]

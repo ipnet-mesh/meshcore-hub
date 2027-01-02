@@ -6,7 +6,7 @@ test.describe("empty states", () => {
   test("nodes search with no matches shows the empty state", async ({ page }) => {
     await page.goto("/nodes?search=NoMatchToBeFound");
     await expect(
-      page.getByRole("cell", { name: "No nodes found", exact: true }),
+      page.getByRole("cell", { name: /^No nodes found/ }),
     ).toBeVisible();
     await expect(page.getByTestId("list-row")).toHaveCount(0);
   });
@@ -16,7 +16,7 @@ test.describe("empty states", () => {
   }) => {
     await page.goto("/advertisements?search=NoMatchToBeFound");
     await expect(
-      page.getByRole("cell", { name: "No adverts found", exact: true }),
+      page.getByRole("cell", { name: /^No adverts found/ }),
     ).toBeVisible();
     await expect(page.getByTestId("list-row")).toHaveCount(0);
   });
@@ -26,7 +26,7 @@ test.describe("empty states", () => {
   }) => {
     await page.goto("/messages?channel_idx=99999");
     await expect(
-      page.getByRole("cell", { name: "No messages found", exact: true }),
+      page.getByRole("cell", { name: /^No messages found/ }),
     ).toBeVisible();
     await expect(page.getByTestId("list-row")).toHaveCount(0);
   });
@@ -36,7 +36,7 @@ test.describe("empty states", () => {
   }) => {
     await page.goto("/packets?search=NoMatchToBeFound");
     await expect(
-      page.getByRole("cell", { name: "No packets found", exact: true }),
+      page.getByRole("cell", { name: /^No packets found/ }),
     ).toBeVisible();
     await expect(page.getByTestId("list-row")).toHaveCount(0);
   });

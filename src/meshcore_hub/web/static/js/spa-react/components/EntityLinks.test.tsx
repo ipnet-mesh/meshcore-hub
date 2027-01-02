@@ -2,7 +2,6 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { ChannelRef, MemberRef, NodeRef } from "@/components/EntityLinks";
-import { LinkedFilters } from "@/components/LinkedFilters";
 import { MessageText } from "@/components/MessageText";
 import { PacketLinks, type RelatedEntities } from "@/components/PacketLinks";
 import { makeConfig } from "@/test/makeConfig";
@@ -98,22 +97,5 @@ describe("PacketLinks", () => {
       />,
     );
     expect(screen.queryByRole("link")).toBeNull();
-  });
-});
-
-describe("LinkedFilters", () => {
-  it("removes one filter and returns to the first page", () => {
-    renderWithProviders(
-      <LinkedFilters
-        basePath="/packets"
-        filters={[
-          { param: "source", label: "Source", value: "aa" },
-          { param: "other", label: "Other", value: "" },
-        ]}
-      />,
-      { route: "/packets?source=aa&sort=time&page=3" },
-    );
-    expect(screen.getAllByRole("link")).toHaveLength(1);
-    expect(href("common.remove_filter")).toBe("/packets?sort=time");
   });
 });

@@ -1,4 +1,13 @@
 {
+  "search": {
+    "title": "Search the site",
+    "placeholder": "Search nodes, channels, members, packets...",
+    "hint": "Type at least 2 characters. Packets are found by 4 or more characters of their hash.",
+    "no_results": "Nothing found for \"{{text}}\"",
+    "n_results": "{{count}} results",
+    "failed": "Some results could not be loaded",
+    "in_messages": "Search messages for \"{{text}}\""
+  },
   "entities": {
     "route": "Route",
     "home": "Home",
@@ -31,6 +40,12 @@
     "menu": "Menu"
   },
   "common": {
+    "date_range": "Date",
+    "any_time": "Any time",
+    "custom_dates": "Custom dates…",
+    "date_since": "From day",
+    "date_until": "To day",
+    "per_page": "Per page",
     "view_all": "View all",
     "remove_filter": "Remove filter: {{label}}",
     "filter": "Filter",
@@ -145,6 +160,7 @@
     "resume": "Resume auto-refresh"
   },
   "time": {
+    "last_24_hours": "Last 24 hours",
     "days_ago": "{{count}}d ago",
     "hours_ago": "{{count}}h ago",
     "minutes_ago": "{{count}}m ago",
@@ -228,6 +244,7 @@
     }
   },
   "messages": {
+    "search_placeholder": "Search in message text...",
     "find_sender": "Search nodes named {{name}}",
     "type_direct": "Direct",
     "type_channel": "Channel",
@@ -250,6 +267,11 @@
     }
   },
   "packets": {
+    "search_placeholder": "Search by packet hash or observer...",
+    "filter_source": "Sender key",
+    "filter_source_help": "First 8 or more hex characters of the sender public key",
+    "route_type_flood": "Flood",
+    "route_type_direct": "Direct",
     "from_source": "Packets from this sender",
     "filter_event_type": "Event Type",
     "filter_path_width": "Path Width",
@@ -345,6 +367,7 @@
     "optgroup_custom": "Custom"
   },
   "routes": {
+    "all_health": "Any health",
     "detail_title": "Route Detail",
     "observers_all": "Counts packets heard by any observer.",
     "heard_by": "Recent packets heard by",
@@ -466,6 +489,7 @@
     "unexpected": "An unexpected error occurred"
   },
   "topology": {
+    "search_placeholder": "Search by name, key or path hash...",
     "period": "Period",
     "days_short": "{{count}}d",
     "repeaters_intro": "Repeaters ranked by the flood packets they passed on, as seen by observers. Path hashes are short and often shared, so many matches are inferred from the rest of the path and some may be wrong.",

@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { Pagination } from "@/components/Pagination";
@@ -52,5 +52,43 @@ describe("Pagination", () => {
     expect(nextHref).toContain("search=foo");
     expect(nextHref).toContain("tag=a");
     expect(nextHref).toContain("tag=b");
+  });
+});
+
+describe("page size", () => {
+  const Address = () => <output>{useLocation().search}</output>;
+  const renderSizes = (total: number, limit: string) =>
+    renderWithRouter(
+      <>
+        <Pagination
+          page={2}
+          totalPages={Math.ceil(total / Number(limit))}
+          total={total}
+          basePath="/nodes"
+          params={{ search: "a b", limit }}
+        />
+        <Address />
+      </>,
+    );
+
+  it("changes the size, keeps the filters and returns to the first page", () => {
+    renderSizes(45, "20");
+    fireEvent.change(screen.getByTestId("page-size"), {
+      target: { value: "50" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("?search=a+b&limit=50");
+  });
+
+  it("stays available when everything fits on one page", () => {
+    renderSizes(45, "100");
+    expect(screen.queryByTestId("pagination")).toBeNull();
+    expect(screen.getByTestId("page-size")).toHaveValue("100");
+  });
+
+  it("is left out of short lists, and shows unusual sizes", () => {
+    renderSizes(5, "20");
+    expect(screen.queryByTestId("page-size")).toBeNull();
+    renderSizes(45, "10");
+    expect(screen.getByTestId("page-size")).toHaveValue("10");
   });
 });

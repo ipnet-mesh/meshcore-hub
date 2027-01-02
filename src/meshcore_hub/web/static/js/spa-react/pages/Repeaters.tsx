@@ -4,10 +4,14 @@ import { Link, useSearchParams } from "react-router";
 
 import { Loading } from "@/components/Alerts";
 import { EmptyRow } from "@/components/EmptyState";
+import { ActiveFilters } from "@/components/ActiveFilters";
+import { NoMatches } from "@/components/NoMatches";
+import { SortableTableHeader } from "@/components/SortableTable";
 import { FeatureLink } from "@/components/EntityLinks";
 import {
   autoSubmit,
   FilterField,
+  FilterSearch,
   FilterForm,
   FilterSelect,
 } from "@/components/FilterForm";
@@ -140,12 +144,15 @@ export function Repeaters() {
   const days = PERIODS.includes(requestedDays) ? requestedDays : DEFAULT_DAYS;
   const includeAmbiguous = searchParams.get("include_ambiguous") === "true";
   const includeUnknown = searchParams.get("include_unknown") === "true";
+  const search = searchParams.get("search") ?? "";
+  const sort = searchParams.get("sort") ?? "packets";
+  const order = searchParams.get("order") ?? "desc";
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
   const offset = (page - 1) * limit;
 
   const filterPanel = useFilterPanel(
-    days !== DEFAULT_DAYS || includeAmbiguous || includeUnknown,
+    search !== "" || days !== DEFAULT_DAYS || includeAmbiguous || includeUnknown,
   );
   const observerFilter = useObserverFilter("/repeaters");
   const autoRefresh = useAutoRefresh();
@@ -154,6 +161,9 @@ export function Repeaters() {
     days,
     include_ambiguous: includeAmbiguous,
     include_unknown: includeUnknown,
+    search,
+    sort,
+    order,
     limit,
     offset,
     ...(observerFilter.observedBy && {
@@ -168,6 +178,23 @@ export function Repeaters() {
       apiGet<RepeaterList>("/api/v1/topology/repeaters", params, { signal }),
     refetchInterval: autoRefresh.refetchInterval,
   });
+
+  const listParams = {
+    search,
+    days: String(days),
+    include_ambiguous: includeAmbiguous ? "true" : "",
+    include_unknown: includeUnknown ? "true" : "",
+    observed_by: observerFilter.param,
+    limit: String(limit),
+  };
+  const sortProps = {
+    currentSort: sort,
+    currentOrder: order,
+    basePath: "/repeaters",
+    params: listParams,
+  };
+  const periodLabel = (period: number) =>
+    t("time.last_n_days", { n: period });
 
   return (
     <div>
@@ -187,6 +214,10 @@ export function Repeaters() {
       {filterPanel.open && (
         <div className="mb-4">
           <FilterForm basePath="/repeaters">
+            <FilterSearch
+              value={search}
+              placeholder={t("topology.search_placeholder")}
+            />
             <FilterField label={t("topology.period")}>
               <FilterSelect
                 name="days"
@@ -195,7 +226,7 @@ export function Repeaters() {
                 onChange={autoSubmit}
                 options={PERIODS.map((period) => ({
                   value: String(period),
-                  label: t("time.last_n_days", { n: period }),
+                  label: periodLabel(period),
                 }))}
               />
             </FilterField>
@@ -216,6 +247,17 @@ export function Repeaters() {
       <p className="text-sm opacity-70 mb-4">{t("topology.repeaters_intro")}</p>
 
       <ObserverFilter {...observerFilter.filter} />
+      <ActiveFilters
+        basePath="/repeaters"
+        filters={[
+          { param: "search", label: t("common.search"), value: search },
+          {
+            param: "days",
+            label: t("topology.period"),
+            value: days !== DEFAULT_DAYS && periodLabel(days),
+          },
+        ]}
+      />
 
       {!data ? (
         !error && <Loading />
@@ -235,30 +277,52 @@ export function Repeaters() {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>{t("node_types.repeater")}</th>
+                  <SortableTableHeader
+                    label={t("node_types.repeater")}
+                    sortKey="name"
+                    {...sortProps}
+                  />
                   <th className="hidden sm:table-cell">{t("topology.match")}</th>
-                  <th className="text-right">{t("entities.packets")}</th>
+                  <SortableTableHeader
+                    label={t("entities.packets")}
+                    sortKey="packets"
+                    firstOrder="desc"
+                    className="text-right"
+                    {...sortProps}
+                  />
                   <th className="text-right" title={t("topology.share_help")}>
                     {t("topology.share")}
                   </th>
                   <th className="text-right hidden md:table-cell">
                     {t("topology.per_day")}
                   </th>
-                  <th className="hidden sm:table-cell">
-                    {t("common.last_seen")}
-                  </th>
+                  <SortableTableHeader
+                    label={t("common.last_seen")}
+                    sortKey="last_seen"
+                    firstOrder="desc"
+                    className="hidden sm:table-cell"
+                    {...sortProps}
+                  />
                 </tr>
               </thead>
               <tbody>
                 {data.items.length === 0 ? (
-                  <EmptyRow colSpan={7}>{t("topology.no_data")}</EmptyRow>
+                  <EmptyRow colSpan={7}>
+                    <NoMatches basePath="/repeaters">
+                      {search
+                        ? t("common.no_entity_found", {
+                            entity: t("entities.repeaters").toLowerCase(),
+                          })
+                        : t("topology.no_data")}
+                    </NoMatches>
+                  </EmptyRow>
                 ) : (
-                  data.items.map((entry, index) => (
+                  data.items.map((entry) => (
                     <tr
                       key={entry.node?.public_key ?? entry.hashes[0]}
                       data-testid="list-row"
                     >
-                      <td className="opacity-70">{offset + index + 1}</td>
+                      <td className="opacity-70">{entry.rank}</td>
                       <td>
                         <RepeaterIdentity entry={entry} />
                         <div className="sm:hidden mt-1">
@@ -300,14 +364,9 @@ export function Repeaters() {
           <Pagination
             page={page}
             totalPages={Math.ceil(data.total / limit)}
+            total={data.total}
             basePath="/repeaters"
-            params={{
-              days: String(days),
-              include_ambiguous: includeAmbiguous ? "true" : "",
-              include_unknown: includeUnknown ? "true" : "",
-              observed_by: observerFilter.param,
-              limit: String(limit),
-            }}
+            params={{ ...listParams, sort, order }}
           />
         </ListResults>
       )}

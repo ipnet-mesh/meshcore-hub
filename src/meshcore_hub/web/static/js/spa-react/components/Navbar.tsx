@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useAppConfig } from "@/context/AppConfigContext";
 import { useNavEntries } from "@/hooks/useNavItems";
 import { AuthSection } from "@/components/AuthSection";
+import { GlobalSearch } from "@/components/GlobalSearch";
 import { MobileNav } from "@/components/MobileNav";
 import { NavGroup } from "@/components/NavGroup";
 import { NavItemLink } from "@/components/NavItemLink";
@@ -37,6 +38,7 @@ export function Navbar() {
         </ul>
       </div>
       <div className="navbar-end gap-1 pr-2">
+        {!config.system_maintenance && <GlobalSearch />}
         <ThemeToggle />
         {config.oidc_enabled && !config.system_maintenance && <AuthSection />}
         <MobileNav />

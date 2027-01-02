@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Packets } from "@/pages/Packets";
@@ -87,5 +87,54 @@ describe("Packets", () => {
       expect.anything(),
     );
     expect(screen.getByDisplayValue("A1FA")).toBeInTheDocument();
+  });
+});
+
+describe("Packets filters", () => {
+  const requested = () => {
+    const calls = vi
+      .mocked(api.apiGet)
+      .mock.calls.filter(([path]) => path.includes("packet-groups"));
+    return calls[calls.length - 1]?.[1];
+  };
+
+  it("passes source, route type and dates to the API", async () => {
+    mockPacketsApi();
+    renderWithProviders(<Packets />, {
+      route:
+        "/packets?source=aabbccdd&route_type=direct,transport_direct&since=2026-01-02&until=2026-01-03",
+    });
+    await screen.findByText("hash1");
+    expect(requested()).toMatchObject({
+      source: "aabbccdd",
+      route_type: "direct,transport_direct",
+      since: "2026-01-02T00:00:00.000Z",
+      until: "2026-01-03T23:59:59.999Z",
+    });
+    expect(screen.getByTestId("active-filter-period")).toHaveTextContent(
+      "2026-01-02 – 2026-01-03",
+    );
+  });
+
+  it("looks further back than a week when only an end day is set", async () => {
+    mockPacketsApi();
+    renderWithProviders(<Packets />, { route: "/packets?until=2026-01-03" });
+    await screen.findByText("hash1");
+    expect(requested()).toMatchObject({ since: "1970-01-01T00:00:00.000Z" });
+  });
+
+  it("keeps the other filters when a period is picked", async () => {
+    mockPacketsApi();
+    renderWithProviders(<Packets />, {
+      route: "/packets?source=aabbccdd&since=2026-01-02",
+    });
+    await screen.findByText("hash1");
+    fireEvent.change(screen.getByDisplayValue("common.custom_dates"), {
+      target: { value: "24h" },
+    });
+    await waitFor(() => expect(requested()).not.toHaveProperty("until"));
+    expect(requested()).toMatchObject({ source: "aabbccdd" });
+    expect(requested()?.since).not.toMatch(/^2026-01-02/);
+    expect(screen.queryByLabelText("common.date_since")).toBeNull();
   });
 });
