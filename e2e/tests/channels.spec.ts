@@ -132,12 +132,15 @@ test.describe.serial("channels (admin)", () => {
   }) => {
     await page.goto("/channels");
 
-    await card(page, "E2E General").click();
+    // Clicking the key only selects it, so that it can be copied.
+    await card(page, "E2E General").locator(".select-all").click();
+    await expect(page).toHaveURL(/\/channels$/);
+
+    await card(page, "E2E General").getByTestId("channel-qr").click();
     await expect(page).toHaveURL(/\/messages\?channel_idx=\d+/);
 
     await page.goto("/channels");
-    const cardEl = card(page, "E2E Ops");
-    await cardEl.focus();
+    await card(page, "E2E Ops").getByRole("link", { name: "E2E Ops" }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/messages\?channel_idx=\d+/);
   });

@@ -217,7 +217,7 @@ def get_node_by_prefix(
                 UserProfileNode.user_profile
             ),
         )
-        .where(Node.public_key.startswith(prefix))
+        .where(Node.public_key.startswith(prefix.lower()))
         .order_by(Node.public_key)
         .limit(1)
     )
@@ -244,7 +244,7 @@ def get_node(
                 UserProfileNode.user_profile
             ),
         )
-        .where(Node.public_key == public_key)
+        .where(Node.public_key == public_key.lower())
     )
     node = session.execute(query).scalar_one_or_none()
 

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { canvas } from "leaflet";
 import { Polyline, Popup } from "react-leaflet";
 
@@ -50,9 +51,9 @@ export function TopologyLayer({
           <div className="space-y-1">
             {directions.map(([from, to, count]) => (
               <div key={from.public_key}>
-                <a href={`/nodes/${from.public_key}`}>
+                <Link to={`/nodes/${from.public_key}`}>
                   {from.name || from.public_key.slice(0, 12)}
-                </a>
+                </Link>
                 {" → "}
                 {to.name || to.public_key.slice(0, 12)}: {formatNumber(count)}
               </div>

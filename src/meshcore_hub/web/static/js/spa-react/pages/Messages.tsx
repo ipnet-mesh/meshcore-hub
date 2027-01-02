@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router";
+import type { ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   getChannelLabelsMap,
@@ -19,6 +19,7 @@ import {
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { IconMessages } from "@/components/icons";
 import { Pagination } from "@/components/Pagination";
 import {
@@ -33,7 +34,10 @@ import {
   ObserverIcons,
 } from "@/components/ObserverBadges";
 import { Loading } from "@/components/Alerts";
+import { LinkRow } from "@/components/LinkRow";
+import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
+import { PacketTime } from "@/components/PacketTime";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, EmptyRow } from "@/components/EmptyState";
 
@@ -80,7 +84,6 @@ const BUILTIN_PUBLIC_CHANNEL_IDX = 17;
 
 export function Messages() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const config = useAppConfig();
   const { formatDateTime, formatDateTimeShort } = useFormatDateTime();
@@ -106,14 +109,15 @@ export function Messages() {
 
   const observerFilter = useObserverFilter("/messages");
   const { observedBy } = observerFilter;
-  const [filterOpen, setFilterOpen] = useState(
+  const filterPanel = useFilterPanel(
     messageType !== "" || channelIdx !== "" || includeSpam,
   );
 
   const { paused, toggle, intervalSeconds, refetchInterval } =
     useAutoRefresh();
 
-  const { data, error: queryError } = useQuery({
+  const { data, error: queryError, isPlaceholderData } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: qk.messages.list({
       limit,
       offset,
@@ -268,11 +272,11 @@ export function Messages() {
         total={total}
         error={error}
         autoRefresh={{ paused, onToggle: toggle, intervalSeconds }}
-        filterToggle={{ open: filterOpen, onChange: () => setFilterOpen((o) => !o) }}
+        filterToggle={filterPanel}
         feedHref={feedHref}
       />
 
-      {filterOpen && (
+      {filterPanel.open && (
         <div className="mb-4">
           <FilterForm basePath="/messages">
             <FilterField label={t("common.type")}>
@@ -291,7 +295,8 @@ export function Messages() {
             <FilterField label={t("entities.channel")}>
               <select
                 name="channel_idx"
-                key={`channel_idx-${channelIdx}`}
+                // Custom channels arrive after the address sets the value
+                key={customLabels.size}
                 defaultValue={channelIdx}
                 className="select select-sm"
                 onChange={autoSubmit}
@@ -339,9 +344,9 @@ export function Messages() {
       <ObserverFilter {...observerFilter.filter} />
 
       {items === null ? (
-        <Loading />
+        !error && <Loading />
       ) : (
-        <>
+        <ListResults stale={isPlaceholderData}>
           <MobileSortSelect
             currentSort={sort}
             currentOrder={order}
@@ -393,12 +398,11 @@ export function Messages() {
                     ? `/packets/hash/${msg.packet_hash}`
                     : null;
                 return (
-                  <div
+                  <LinkRow
+                    as="div"
                     key={`${msg.signature ?? ""}-${msg.received_at}-${idx}`}
-                    className={`card surface ${detailUrl ? "surface-interactive cursor-pointer" : ""}`}
-                    onClick={
-                      detailUrl ? () => navigate(detailUrl) : undefined
-                    }
+                    className="card surface"
+                    to={detailUrl}
                   >
                     <div className="card-body p-3">
                       <div className="flex items-start justify-between gap-2">
@@ -414,7 +418,9 @@ export function Messages() {
                               {fromPrimary}
                             </div>
                             <div className="text-xs opacity-60 flex items-center gap-1">
-                              {formatDateTimeShort(msg.received_at)}
+                              <PacketTime to={detailUrl}>
+                                {formatDateTimeShort(msg.received_at)}
+                              </PacketTime>
                               {spamBadge(msg)}
                             </div>
                           </div>
@@ -427,7 +433,7 @@ export function Messages() {
                         {displayMessage}
                       </p>
                     </div>
-                  </div>
+                  </LinkRow>
                 );
               })
             )}
@@ -503,19 +509,18 @@ export function Messages() {
                         ? `/packets/hash/${msg.packet_hash}`
                         : null;
                     return (
-                      <tr
+                      <LinkRow
                         key={`${msg.signature ?? ""}-${msg.received_at}-${idx}`}
                         data-testid="list-row"
-                        className={detailUrl ? "hover cursor-pointer" : ""}
-                        onClick={
-                          detailUrl ? () => navigate(detailUrl) : undefined
-                        }
+                        to={detailUrl}
                       >
                         <td className="text-lg" title={typeTitle}>
                           {typeIcon}
                         </td>
                         <td className="text-sm whitespace-nowrap">
-                          {formatDateTime(msg.received_at)}
+                          <PacketTime to={detailUrl}>
+                            {formatDateTime(msg.received_at)}
+                          </PacketTime>
                         </td>
                         <td className="text-sm whitespace-nowrap">
                           <div>{fromPrimary}</div>
@@ -529,7 +534,7 @@ export function Messages() {
                           </div>
                         </td>
                         <td>{renderReceivers(msg, "desktop")}</td>
-                      </tr>
+                      </LinkRow>
                     );
                   })
                 )}
@@ -543,7 +548,7 @@ export function Messages() {
             basePath="/messages"
             params={paginationParams}
           />
-        </>
+        </ListResults>
       )}
     </>
   );

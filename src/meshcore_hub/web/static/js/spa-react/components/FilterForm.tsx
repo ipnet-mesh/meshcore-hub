@@ -1,6 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { IconFilter } from "@/components/icons";
+
+/** View settings that filtering or clearing leaves alone. */
+const VIEW_PARAMS = ["sort", "order", "limit"];
 
 interface FilterFormProps {
   basePath: string;
@@ -17,6 +20,15 @@ export function FilterForm({
 }: FilterFormProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const view = new URLSearchParams();
+  const filters = new URLSearchParams();
+  for (const [key, value] of searchParams) {
+    if (VIEW_PARAMS.includes(key)) view.append(key, value);
+    else if (key !== "page") filters.append(key, value);
+  }
+  const clearQuery = view.toString();
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -28,6 +40,7 @@ export function FilterForm({
         if (v) params.append(k, v as string);
       }
     }
+    for (const [key, value] of view) params.append(key, value);
     const queryStr = params.toString();
     navigate(queryStr ? `${basePath}?${queryStr}` : basePath);
   };
@@ -39,12 +52,18 @@ export function FilterForm({
       className="flex flex-col gap-4"
       onSubmit={handleSubmit}
     >
-      <div className="flex gap-4 flex-wrap items-start">{children}</div>
+      {/* Fields are uncontrolled: remount them when the filters change. */}
+      <div key={filters.toString()} className="flex gap-4 flex-wrap items-start">
+        {children}
+      </div>
       <div className="flex gap-2">
         <button type="submit" className="btn btn-primary btn-sm">
           {submitLabel || t("common.filter")}
         </button>
-        <Link to={basePath} className="btn btn-ghost btn-sm">
+        <Link
+          to={clearQuery ? `${basePath}?${clearQuery}` : basePath}
+          className="btn btn-ghost btn-sm"
+        >
           {clearLabel || t("common.clear")}
         </Link>
       </div>

@@ -158,6 +158,7 @@
     "chat": "Chat",
     "repeater": "Repeater",
     "companion": "Companion",
+    "sensor": "Sensor",
     "room": "Ruimte",
     "unknown": "Onbekend"
   },
@@ -182,6 +183,7 @@
     "routes_empty": "Nog geen routes geconfigureerd."
   },
   "nodes": {
+    "filter_key_prefix": "Sleutelprefix",
     "observers_only": "Alleen waarnemers",
     "scan_to_add": "Scan om als contact toe te voegen",
     "ownership": "Eigendom",

@@ -98,4 +98,28 @@ describe("FilterForm clear navigation", () => {
     fireEvent.click(screen.getByText("common.clear"));
     expect(screen.getByTestId("loc").textContent).toBe("/nodes");
   });
+
+  it("keeps sorting and page size, and returns to the first page", () => {
+    const { container } = render(
+      <MemoryRouter
+        initialEntries={["/nodes?search=foo&sort=name&order=asc&limit=50&page=3"]}
+      >
+        <FilterForm basePath="/nodes">
+          <input name="search" defaultValue="foo" />
+        </FilterForm>
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    fireEvent.change(container.querySelector("input")!, {
+      target: { value: "bar" },
+    });
+    fireEvent.submit(container.querySelector("form")!);
+    expect(screen.getByTestId("loc").textContent).toBe(
+      "/nodes?search=bar&sort=name&order=asc&limit=50",
+    );
+    fireEvent.click(screen.getByText("common.clear"));
+    expect(screen.getByTestId("loc").textContent).toBe(
+      "/nodes?sort=name&order=asc&limit=50",
+    );
+  });
 });

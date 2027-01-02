@@ -82,7 +82,12 @@ def list_messages(
         query = query.where(Message.message_type == message_type)
 
     if pubkey_prefix:
-        query = query.where(Message.pubkey_prefix == pubkey_prefix)
+        # Stored as the first 12 characters, in uppercase by the collector.
+        # Matching both cases exactly keeps the index usable.
+        prefix = pubkey_prefix[:12]
+        query = query.where(
+            Message.pubkey_prefix.in_({prefix, prefix.upper(), prefix.lower()})
+        )
 
     if channel_idx is not None:
         query = query.where(Message.channel_idx == channel_idx)
@@ -141,10 +146,11 @@ def list_messages(
             else Message.message_type.asc()
         )
     elif sort == "from":
+        # The From column shows the channel, or the sender of a direct message
+        columns = (Message.channel_idx, Message.pubkey_prefix)
         query = query.order_by(
-            Message.pubkey_prefix.desc()
-            if order == "desc"
-            else Message.pubkey_prefix.asc()
+            *(col.desc() if order == "desc" else col.asc() for col in columns),
+            Message.received_at.desc(),
         )
     elif sort == "message":
         query = query.order_by(

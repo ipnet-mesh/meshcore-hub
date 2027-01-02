@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { SortableTableHeader, MobileSortSelect } from "@/components/SortableTable";
@@ -122,5 +122,32 @@ describe("MobileSortSelect", () => {
     );
     expect(screen.getByRole("combobox")).toHaveValue("name:asc");
     expect(screen.getByText("Name desc")).toBeInTheDocument();
+  });
+
+  it("changes the address without reloading the app", () => {
+    function Location() {
+      return <div data-testid="loc">{useLocation().search}</div>;
+    }
+    render(
+      <MemoryRouter>
+        <MobileSortSelect
+          currentSort="name"
+          currentOrder="asc"
+          basePath="/nodes"
+          params={{ search: "foo" }}
+          options={[
+            { value: "name:asc", label: "Name asc" },
+            { value: "name:desc", label: "Name desc" },
+          ]}
+        />
+        <Location />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "name:desc" },
+    });
+    expect(screen.getByTestId("loc").textContent).toBe(
+      "?search=foo&sort=name&order=desc",
+    );
   });
 });

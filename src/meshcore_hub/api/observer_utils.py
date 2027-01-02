@@ -114,8 +114,9 @@ def resolve_sender_names(
 
     Messages store a leading slice of the sender's public key
     (``pubkey_prefix``). This looks up the matching nodes and returns two
-    dicts, each keyed by the 12-char prefix: one of node names and one of
-    "name" tag values.
+    dicts, each keyed by the prefix as passed in: one of node names and one
+    of "name" tag values. Case is ignored, as the collector stores prefixes in
+    uppercase and node keys in lowercase.
 
     All prefixes are batched into a single pair of queries (one for names,
     one for tags) rather than a lookup per prefix.
@@ -137,12 +138,15 @@ def resolve_sender_names(
     # One indexable LIKE 'prefix%' term per prefix, ORed together. Tolerates
     # variable-length prefixes (unlike substr(...) IN), preserving the
     # per-prefix startswith semantics this replaces.
-    clause = or_(*[Node.public_key.startswith(p) for p in unique])
+    clause = or_(*[Node.public_key.startswith(p.lower()) for p in unique])
+
+    def matching(public_key: str) -> list[str]:
+        return [p for p in unique if public_key.startswith(p.lower())]
 
     name_query = select(Node.public_key, Node.name).where(clause)
     for public_key, name in session.execute(name_query).all():
         if name:
-            names[public_key[:12]] = name
+            names.update(dict.fromkeys(matching(public_key), name))
 
     tag_query = (
         select(Node.public_key, NodeTag.value)
@@ -152,6 +156,6 @@ def resolve_sender_names(
     )
     for public_key, value in session.execute(tag_query).all():
         if value is not None:
-            tag_names[public_key[:12]] = value
+            tag_names.update(dict.fromkeys(matching(public_key), value))
 
     return names, tag_names

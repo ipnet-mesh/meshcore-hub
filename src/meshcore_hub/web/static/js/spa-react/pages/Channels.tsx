@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { Link } from "react-router";
 
 import { useAppConfig, hasRole } from "@/context/AppConfigContext";
 import { apiGet, apiPost, apiPut, apiDelete } from "@/utils/api";
@@ -10,6 +10,7 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { Loading, ErrorAlert } from "@/components/Alerts";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
+import { LinkRow } from "@/components/LinkRow";
 import { MeshQrCode } from "@/components/MeshQrCode";
 import { Modal } from "@/components/Modal";
 import { PageHeader } from "@/components/PageHeader";
@@ -52,7 +53,6 @@ interface ChannelCardProps {
   isAdmin: boolean;
   onEdit: () => void;
   onDelete: () => void;
-  onNavigate: (channelIdx: number) => void;
 }
 
 function ChannelCard({
@@ -61,32 +61,24 @@ function ChannelCard({
   isAdmin,
   onEdit,
   onDelete,
-  onNavigate,
 }: ChannelCardProps) {
   const { t } = useTranslation();
-  const channelIdx = parseInt(channel.channel_hash, 16);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onNavigate(channelIdx);
-    }
-  };
+  const messagesUrl = `/messages?channel_idx=${parseInt(channel.channel_hash, 16)}`;
 
   return (
-    <div
-      className="card surface surface-interactive cursor-pointer"
-      role="button"
-      tabIndex={0}
+    <LinkRow
+      as="div"
+      to={messagesUrl}
+      className="card surface"
       data-testid="channel-card"
       data-channel-name={channel.name}
-      onClick={() => onNavigate(channelIdx)}
-      onKeyDown={handleKeyDown}
     >
       <div className="card-body flex-row gap-4">
         <div className="flex-1 min-w-0">
           <h2 className="card-title flex items-center gap-2">
-            {channel.name}
+            <Link to={messagesUrl} className="link link-hover">
+              {channel.name}
+            </Link>
             {oidcEnabled && (
               <span className="badge badge-primary badge-sm">
                 {channel.visibility}
@@ -108,20 +100,14 @@ function ChannelCard({
               <button
                 data-testid="channel-edit"
                 className="btn btn-xs btn-outline"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit();
-                }}
+                onClick={onEdit}
               >
                 <IconEdit className="h-3 w-3" /> {t("common.edit")}
               </button>
               <button
                 data-testid="channel-delete"
                 className="btn btn-xs btn-outline btn-error"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
+                onClick={onDelete}
               >
                 <IconTrash className="h-3 w-3" /> {t("common.delete")}
               </button>
@@ -132,7 +118,7 @@ function ChannelCard({
           {channel.key_hex && <ChannelQrCode channel={channel} />}
         </div>
       </div>
-    </div>
+    </LinkRow>
   );
 }
 
@@ -293,7 +279,6 @@ function DeleteChannelModal({
 
 export function Channels() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const config = useAppConfig();
   const oidcEnabled = config.oidc_enabled;
   const isAdmin = hasRole("admin");
@@ -360,10 +345,6 @@ export function Channels() {
     }
   };
 
-  const handleNavigate = (channelIdx: number) => {
-    navigate(`/messages?channel_idx=${channelIdx}`);
-  };
-
   const groups = new Map<string, Channel[]>();
   for (const vis of VISIBILITY_ORDER) {
     groups.set(vis, []);
@@ -416,7 +397,6 @@ export function Channels() {
                   isAdmin={isAdmin}
                   onEdit={() => setModal({ type: "edit", channel: ch })}
                   onDelete={() => setModal({ type: "delete", channel: ch })}
-                  onNavigate={handleNavigate}
                 />
               ))}
             </SectionGroup>

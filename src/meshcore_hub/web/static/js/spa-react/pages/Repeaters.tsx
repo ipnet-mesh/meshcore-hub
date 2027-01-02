@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 
@@ -11,6 +10,7 @@ import {
   FilterForm,
   FilterSelect,
 } from "@/components/FilterForm";
+import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
 import { ObserverFilter } from "@/components/ObserverBadges";
 import { PageHeader } from "@/components/PageHeader";
@@ -18,6 +18,7 @@ import { Pagination } from "@/components/Pagination";
 import { PathStatusBadge } from "@/components/PathStatusBadge";
 import { IconRepeater } from "@/components/icons";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiGet } from "@/utils/api";
@@ -141,7 +142,7 @@ export function Repeaters() {
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
   const offset = (page - 1) * limit;
 
-  const [filterOpen, setFilterOpen] = useState(
+  const filterPanel = useFilterPanel(
     days !== DEFAULT_DAYS || includeAmbiguous || includeUnknown,
   );
   const observerFilter = useObserverFilter("/repeaters");
@@ -157,7 +158,8 @@ export function Repeaters() {
       observed_by: observerFilter.observedBy,
     }),
   };
-  const { data, error } = useQuery({
+  const { data, error, isPlaceholderData } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: qk.topology.repeaters(params),
     enabled: observerFilter.ready,
     queryFn: ({ signal }) =>
@@ -177,13 +179,10 @@ export function Repeaters() {
           onToggle: autoRefresh.toggle,
           intervalSeconds: autoRefresh.intervalSeconds,
         }}
-        filterToggle={{
-          open: filterOpen,
-          onChange: () => setFilterOpen((open) => !open),
-        }}
+        filterToggle={filterPanel}
       />
 
-      {filterOpen && (
+      {filterPanel.open && (
         <div className="mb-4">
           <FilterForm basePath="/repeaters">
             <FilterField label={t("topology.period")}>
@@ -219,7 +218,7 @@ export function Repeaters() {
       {!data ? (
         !error && <Loading />
       ) : (
-        <>
+        <ListResults stale={isPlaceholderData}>
           <p className="text-sm mb-2">
             {t("topology.relayed_total", {
               count: formatNumber(data.total_packets),
@@ -307,7 +306,7 @@ export function Repeaters() {
               limit: String(limit),
             }}
           />
-        </>
+        </ListResults>
       )}
     </div>
   );

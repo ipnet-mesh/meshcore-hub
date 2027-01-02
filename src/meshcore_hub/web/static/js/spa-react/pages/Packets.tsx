@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useAppConfig } from "@/context/AppConfigContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
 import { formatNumber, useFormatDateTime } from "@/utils/format";
@@ -14,7 +15,14 @@ import {
   type ChannelEntry,
 } from "@/utils/packetHelpers";
 import { Pagination } from "@/components/Pagination";
-import { FilterForm, FilterField } from "@/components/FilterForm";
+import {
+  FilterForm,
+  FilterField,
+  FilterSelect,
+  autoSubmit,
+} from "@/components/FilterForm";
+import { LinkRow } from "@/components/LinkRow";
+import { ListResults } from "@/components/ListResults";
 import {
   MobileSortSelect,
   SortableTableHeader,
@@ -146,7 +154,6 @@ function ReceptionBadge({ packet }: { packet: PacketGroupItem }) {
 export function Packets() {
   const { t } = useTranslation();
   usePageTitle("entities.packets");
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const config = useAppConfig();
   const { formatDateTime, formatDateTimeShort } = useFormatDateTime();
@@ -168,11 +175,12 @@ export function Packets() {
     channelIdx !== "" ||
     pathHashBytes !== "" ||
     pathNode !== "";
-  const [filterOpen, setFilterOpen] = useState(hasActiveFilters);
+  const filterPanel = useFilterPanel(hasActiveFilters);
 
   const autoRefresh = useAutoRefresh();
 
-  const { data, error: queryError } = useQuery({
+  const { data, error: queryError, isPlaceholderData } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: qk.packets.groups({
       search,
       eventType,
@@ -225,23 +233,6 @@ export function Packets() {
     [channels],
   );
 
-  const applyFilters = (overrides: Record<string, string>) => {
-    const next = {
-      search,
-      event_type: eventType,
-      channel_idx: channelIdx,
-      path_hash_bytes: pathHashBytes,
-      path_node: pathNode,
-      ...overrides,
-    };
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(next)) {
-      if (v) params.set(k, v);
-    }
-    const qs = params.toString();
-    navigate(qs ? `/packets?${qs}` : "/packets");
-  };
-
   const totalPages = Math.ceil(total / limit);
   const filterParams: Record<string, string> = {
     search,
@@ -267,10 +258,10 @@ export function Packets() {
           onToggle: autoRefresh.toggle,
           intervalSeconds: autoRefresh.intervalSeconds,
         }}
-        filterToggle={{ open: filterOpen, onChange: () => setFilterOpen((o) => !o) }}
+        filterToggle={filterPanel}
       />
 
-      {filterOpen && (
+      {filterPanel.open && (
         <div className="mb-4">
           <FilterForm basePath="/packets">
             <FilterField label={t("common.search")}>
@@ -286,58 +277,51 @@ export function Packets() {
               label={t("packets.filter_event_type")}
               className="max-w-48"
             >
-              <select
+              <FilterSelect
                 name="event_type"
-                className="select select-sm"
-                value={eventType}
-                onChange={(e) => applyFilters({ event_type: e.target.value })}
-              >
-                <option value="">{t("common.all_types")}</option>
-                {EVENT_TYPES.map((et) => (
-                  <option key={et} value={et}>
-                    {et}
-                  </option>
-                ))}
-              </select>
+                defaultValue={eventType}
+                onChange={autoSubmit}
+                options={[
+                  { value: "", label: t("common.all_types") },
+                  ...EVENT_TYPES.map((et) => ({ value: et, label: et })),
+                ]}
+              />
             </FilterField>
             <FilterField label={t("entities.channel")} className="max-w-48">
-              <select
+              <FilterSelect
+                // The options arrive after the address sets the value
+                key={channels.length}
                 name="channel_idx"
-                className="select select-sm"
-                value={channelIdx}
-                onChange={(e) => applyFilters({ channel_idx: e.target.value })}
-              >
-                <option value="">{t("common.all_channels")}</option>
-                {channels.map((c) => (
-                  <option key={c.idx} value={c.idx}>
-                    {c.name} ({c.idx})
-                  </option>
-                ))}
-              </select>
+                defaultValue={channelIdx}
+                onChange={autoSubmit}
+                options={[
+                  { value: "", label: t("common.all_channels") },
+                  ...channels.map((c) => ({
+                    value: String(c.idx),
+                    label: `${c.name} (${c.idx})`,
+                  })),
+                ]}
+              />
             </FilterField>
             <FilterField
               label={t("packets.filter_path_width")}
               className="max-w-48"
             >
-              <select
+              <FilterSelect
                 name="path_hash_bytes"
-                className="select select-sm"
-                value={pathHashBytes}
-                onChange={(e) =>
-                  applyFilters({ path_hash_bytes: e.target.value })
-                }
-              >
-                <option value="">{t("common.all")}</option>
-                {[1, 2, 3].map((w) => (
-                  <option key={w} value={w}>
-                    {t("packets.path_width_bytes", { count: w })}
-                  </option>
-                ))}
-              </select>
+                defaultValue={pathHashBytes}
+                onChange={autoSubmit}
+                options={[
+                  { value: "", label: t("common.all") },
+                  ...[1, 2, 3].map((w) => ({
+                    value: String(w),
+                    label: t("packets.path_width_bytes", { count: w }),
+                  })),
+                ]}
+              />
             </FilterField>
             <FilterField label={t("packets.filter_path_node")}>
               <input
-                key={pathNode}
                 type="text"
                 name="path_node"
                 defaultValue={pathNode}
@@ -352,9 +336,9 @@ export function Packets() {
       )}
 
       {packets === null ? (
-        <Loading />
+        !error && <Loading />
       ) : (
-        <>
+        <ListResults stale={isPlaceholderData}>
           <MobileSortSelect
             currentSort={sort}
             currentOrder={order}
@@ -438,23 +422,21 @@ export function Packets() {
                   <EmptyRow colSpan={5}>{noneFound}</EmptyRow>
                 ) : (
                   packets.map((p, i) => (
-                    <tr
+                    <LinkRow
                       key={p.packet_hash ?? p.receptions?.[0]?.packet_id ?? i}
                       data-testid="list-row"
-                      className="hover cursor-pointer"
-                      onClick={() => navigate(packetUrl(p))}
+                      to={packetUrl(p)}
                     >
                       <td className="text-sm whitespace-nowrap">
                         {formatDateTime(p.first_seen)}
                       </td>
                       <td>
-                        {p.packet_hash ? (
-                          <code className="font-mono text-xs">
-                            {p.packet_hash}
-                          </code>
-                        ) : (
-                          <span className="opacity-50">—</span>
-                        )}
+                        <Link
+                          to={packetUrl(p)}
+                          className="link link-hover font-mono text-xs"
+                        >
+                          {p.packet_hash || "—"}
+                        </Link>
                       </td>
                       <td className="text-sm">
                         <ReceptionBadge packet={p} />
@@ -465,7 +447,7 @@ export function Packets() {
                       <td className="text-sm">
                         <ChannelLabel packet={p} channelNames={channelNames} />
                       </td>
-                    </tr>
+                    </LinkRow>
                   ))
                 )}
               </tbody>
@@ -478,7 +460,7 @@ export function Packets() {
             basePath="/packets"
             params={{ ...filterParams, sort, order }}
           />
-        </>
+        </ListResults>
       )}
     </div>
   );

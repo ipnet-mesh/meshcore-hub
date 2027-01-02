@@ -62,8 +62,9 @@ interface AdvertisementListResponse {
   items: AdvertisementItem[];
 }
 
-interface PrefixResolution {
-  public_key: string;
+interface PrefixMatches {
+  items: { public_key: string }[];
+  total: number;
 }
 
 interface FlashState {
@@ -127,19 +128,24 @@ export function NodeDetailPage() {
     const ac = new AbortController();
     (async () => {
       try {
-        const resolved = await apiGet<PrefixResolution>(
-          `/api/v1/nodes/prefix/${encodeURIComponent(publicKey)}`,
-          {},
+        const { items, total } = await apiGet<PrefixMatches>(
+          "/api/v1/nodes",
+          { pubkey_prefix: publicKey, limit: 1 },
           { signal: ac.signal },
         );
-        navigate(`/nodes/${resolved.public_key}`, { replace: true });
+        if (total === 0) {
+          setPrefixNotFound(true);
+          return;
+        }
+        navigate(
+          total === 1
+            ? `/nodes/${items[0].public_key}`
+            : `/nodes?pubkey_prefix=${encodeURIComponent(publicKey)}`,
+          { replace: true },
+        );
       } catch (e) {
         if (isAbortError(e)) return;
-        if (errorMessage(e).includes("404")) {
-          setPrefixNotFound(true);
-        } else {
-          setPrefixError(errorMessage(e));
-        }
+        setPrefixError(errorMessage(e));
       }
     })();
     return () => ac.abort();

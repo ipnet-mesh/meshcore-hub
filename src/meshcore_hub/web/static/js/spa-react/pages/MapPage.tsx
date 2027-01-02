@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import type { TFunction } from "i18next";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import type { MarkerCluster } from "leaflet.markercluster";
@@ -234,12 +235,12 @@ function NodePopup({
           </>
         )}
       </div>
-      <a
-        href={`/nodes/${encodeURIComponent(node.public_key)}`}
+      <Link
+        to={`/nodes/${encodeURIComponent(node.public_key)}`}
         className="btn btn-outline btn-xs mt-3"
       >
         {t("common.view_details")}
-      </a>
+      </Link>
     </div>
   );
 }
@@ -488,7 +489,9 @@ export function MapPage() {
               <option value="">{t("common.all_types")}</option>
               <option value="chat">{t("node_types.chat")}</option>
               <option value="repeater">{t("node_types.repeater")}</option>
+              <option value="companion">{t("node_types.companion")}</option>
               <option value="room">{t("node_types.room")}</option>
+              <option value="sensor">{t("node_types.sensor")}</option>
             </select>
           </div>
           {oidcEnabled && operatorProfiles.length > 0 && (

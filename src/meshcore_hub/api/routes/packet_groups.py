@@ -17,7 +17,7 @@ from meshcore_hub.api.channel_visibility import (
 from meshcore_hub.api.dependencies import DbSession
 from meshcore_hub.collector.path_stats import travelled_path_clauses
 from meshcore_hub.collector.routes import _hex_prefix_end
-from meshcore_hub.common.models import Node, PacketPathHop, RawPacket
+from meshcore_hub.common.models import Node, NodeTag, PacketPathHop, RawPacket
 from meshcore_hub.common.schemas.raw_packets import (
     GroupedPacketList,
     GroupedPacketRead,
@@ -117,6 +117,11 @@ def list_packet_groups(
             or_(
                 RawPacket.packet_hash.ilike(pattern),
                 ObserverNode.name.ilike(pattern),
+                ObserverNode.id.in_(
+                    select(NodeTag.node_id).where(
+                        NodeTag.key == "name", NodeTag.value.ilike(pattern)
+                    )
+                ),
             )
         )
 
