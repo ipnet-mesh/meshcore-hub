@@ -261,6 +261,32 @@ class TestListPacketGroups:
         ).json()
         assert data["items"][0]["event_type"] == "aaa"
 
+    def test_pages_cover_every_group_once(self, client_no_auth, api_db_session):
+        """Equal sort values keep one order, and every page knows the total."""
+        now = _now()
+        for name in "ABCDE":
+            for _ in range(2):
+                api_db_session.add(
+                    RawPacket(
+                        raw_hex="AA",
+                        packet_hash=name,
+                        event_type="advert",
+                        received_at=now,
+                    )
+                )
+        api_db_session.commit()
+
+        seen = []
+        for offset in (0, 2, 4, 6):
+            data = client_no_auth.get(
+                "/api/v1/packet-groups",
+                params={"sort": "event_type", "limit": 2, "offset": offset},
+            ).json()
+            assert data["total"] == 5
+            assert all(item["reception_count"] == 2 for item in data["items"])
+            seen += [item["packet_hash"] for item in data["items"]]
+        assert seen == list("ABCDE")
+
     def test_pagination_params_echoed(self, client_no_auth):
         data = client_no_auth.get("/api/v1/packet-groups?limit=10&offset=5").json()
         assert data["limit"] == 10

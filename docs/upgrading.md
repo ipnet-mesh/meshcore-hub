@@ -15,6 +15,7 @@ Site-wide search, more filters, and links between related pages. There are no mi
 - **Search the whole site:** a search button in the top bar, also opened with Ctrl+K or `/`, finds nodes, channels, members and packets.
 - **More filters:** Messages, Adverts and Packets can be filtered by date, and Messages by text. Packets can be filtered by sender and route type, and shows the last 7 days unless you choose otherwise. Repeaters can be searched and sorted, and Channels, Members and Routes can be searched as you type.
 - **Active filters:** every filter in use is shown above the list with a button to remove it, and readers can choose 20, 50 or 100 rows per page.
+- **Faster Packets page:** the list loads several times faster on busy sites. Counts are now worked out only for the packets on the page.
 - **Restricted channels:** filtering `GET /api/v1/packets` by `public_key` or `pubkey_prefix` no longer returns packets on channels the viewer can't see, which revealed who sent them.
 - **Short node addresses:** `/n/<prefix>` ignores letter case, and lists the matching nodes when there are several.
 
