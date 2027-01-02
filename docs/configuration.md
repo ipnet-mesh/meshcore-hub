@@ -169,6 +169,7 @@ The collector automatically cleans up old event data and inactive nodes. Retenti
 | `RAW_PACKET_CAPTURE_ENABLED` | `false` | Capture raw packets into `raw_packets`. In Compose, derived from `FEATURE_PACKETS` — see [letsmesh.md → Raw Packet Capture](letsmesh.md#raw-packet-capture) |
 | `RAW_PACKET_RETENTION_DAYS` | `2` | Days to retain raw packets (independent of `DATA_RETENTION_DAYS`). Bounds the `packet_path_hops` table size (hops cascade-delete with their raw packet) and therefore the route evaluator's query cost |
 | `PATH_STATS_RETENTION_DAYS` | `90` | Days to retain daily relay and link summaries. The API reports at most 90 days |
+| `NODE_ACTIVITY_RETENTION_DAYS` | `0` | Days to retain per-node daily activity, which outlives the nodes themselves. `0` keeps it forever. See [statistics.md](statistics.md) |
 
 ## Spam Detection
 

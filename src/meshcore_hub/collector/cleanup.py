@@ -16,6 +16,7 @@ from meshcore_hub.common.models import (
     EventObserver,
     Message,
     Node,
+    NodeActivityDaily,
     NodeTag,
     ObserverLinkDaily,
     PathHashObserverDaily,
@@ -43,6 +44,7 @@ class CleanupStats:
         self.raw_packets_deleted: int = 0
         self.event_observers_deleted: int = 0
         self.path_stats_deleted: int = 0
+        self.node_activity_deleted: int = 0
         self.nodes_deleted: int = 0
         self.observers_cleared: int = 0
         self.total_deleted: int = 0
@@ -58,6 +60,7 @@ class CleanupStats:
             f"raw_packets={self.raw_packets_deleted}, "
             f"event_observers={self.event_observers_deleted}, "
             f"path_stats={self.path_stats_deleted}, "
+            f"node_activity={self.node_activity_deleted}, "
             f"nodes={self.nodes_deleted}, "
             f"observers_cleared={self.observers_cleared})"
         )
@@ -69,6 +72,7 @@ async def cleanup_old_data(
     dry_run: bool = False,
     raw_packet_retention_days: int | None = None,
     path_stats_retention_days: int | None = None,
+    node_activity_retention_days: int = 0,
 ) -> CleanupStats:
     """Delete event data older than the retention period.
 
@@ -81,6 +85,8 @@ async def cleanup_old_data(
             cleanup runs, independent of whether capture is currently enabled.
         path_stats_retention_days: Days to retain daily relay/link summaries
             (left untouched when None).
+        node_activity_retention_days: Days to retain per-node daily activity
+            (kept forever when 0).
 
     Returns:
         CleanupStats object with deletion counts
@@ -154,6 +160,26 @@ async def cleanup_old_data(
                 db, model, path_stats_cutoff, model.__tablename__, dry_run
             )
 
+    # By the day described: days recorded late would otherwise outstay the limit.
+    if node_activity_retention_days > 0:
+        expired = (
+            NodeActivityDaily.date
+            < (
+                datetime.now(timezone.utc)
+                - timedelta(days=node_activity_retention_days)
+            ).date()
+        )
+        if dry_run:
+            stats.node_activity_deleted = (
+                await db.scalar(
+                    select(func.count()).select_from(NodeActivityDaily).where(expired)
+                )
+                or 0
+            )
+        else:
+            result = await db.execute(delete(NodeActivityDaily).where(expired))
+            stats.node_activity_deleted = result.rowcount or 0  # type: ignore[attr-defined]
+
     stats.total_deleted = (
         stats.advertisements_deleted
         + stats.messages_deleted
@@ -163,6 +189,7 @@ async def cleanup_old_data(
         + stats.raw_packets_deleted
         + stats.event_observers_deleted
         + stats.path_stats_deleted
+        + stats.node_activity_deleted
     )
 
     # Clear the is_observer flag for nodes whose events were all pruned above.

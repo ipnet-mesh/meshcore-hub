@@ -40,10 +40,10 @@ from meshcore_hub.common.models import (
 from meshcore_hub.common.models.path_stats import TOTAL_HASH
 from meshcore_hub.common.path_nodes import load_resolver
 from meshcore_hub.common.path_resolver import PathNode, PathStatus
+from meshcore_hub.common.route_types import FLOOD_ROUTE_TYPES
 
 logger = logging.getLogger(__name__)
 
-FLOOD_ROUTE_TYPES = ("flood", "transport_flood")
 _PAYLOAD_TYPE_PATH = 8
 _PAYLOAD_TYPE_TRACE = 9
 

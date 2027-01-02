@@ -362,3 +362,39 @@ class TestRunHistoryBackfill:
             .all()
         )
         assert len(rows_after_second) == 1
+
+    def test_partly_purged_day_keeps_its_count(self, db_manager, db_session):
+        """Retention has started on the oldest day, so a recount would be low."""
+        node_a = _make_node(db_session, "aa" + "0" * 62)
+        node_b = _make_node(db_session, "bb" + "0" * 62)
+        route = _make_route(
+            db_session, "R1", [node_a, node_b], packet_count_threshold=1
+        )
+        oldest = _NOW.date() - timedelta(days=2)
+        db_session.add(
+            RouteResultHistory(
+                route_id=route.id,
+                date=oldest,
+                quality=RouteQuality.CLEAR.value,
+                state=RouteState.HEALTHY.value,
+                matched_count=50,
+                evaluated_at=_NOW,
+            )
+        )
+        for days_ago in (1, 2):
+            _make_reception(
+                db_session,
+                f"pkt-{days_ago}",
+                ["AA", "BB"],
+                ts=_NOW - timedelta(days=days_ago, hours=-2),
+            )
+        db_session.commit()
+
+        run_history_backfill(db_manager, days=2, now=_NOW)
+
+        db_session.expire_all()
+        counts = {
+            row.date: row.matched_count
+            for row in db_session.scalars(select(RouteResultHistory))
+        }
+        assert counts == {oldest: 50, oldest + timedelta(days=1): 1}

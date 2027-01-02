@@ -1825,3 +1825,50 @@ class TestPathStatsScheduler:
         sub = Subscriber(mock_mqtt_client, db_manager, raw_packet_capture_enabled=False)
         sub._start_path_stats_scheduler()
         assert sub._path_stats_thread is None
+
+
+class TestActivityStatsScheduler:
+    """Tests for the activity statistics scheduler."""
+
+    @pytest.mark.parametrize("purging,days", [(True, (30, 2)), (False, (None, None))])
+    def test_passes_retention_only_while_purging(
+        self, db_manager, monkeypatch, purging, days
+    ):
+        """It runs without packet capture, and knows when nothing is purged."""
+        import threading
+
+        calls: list[dict] = []
+        done = threading.Event()
+        sub = Subscriber(
+            MagicMock(),
+            db_manager,
+            cleanup_enabled=purging,
+            cleanup_retention_days=30,
+            raw_packet_capture_enabled=False,
+            raw_packet_retention_days=2,
+        )
+
+        def fake_run(db, **kwargs):
+            calls.append(kwargs)
+            sub._running = False
+            done.set()
+            return 0
+
+        monkeypatch.setattr(
+            "meshcore_hub.collector.subscriber._ACTIVITY_STATS_STARTUP_DELAY_SECONDS",
+            0,
+        )
+        monkeypatch.setattr(
+            "meshcore_hub.collector.activity_stats.run_activity_stats", fake_run
+        )
+        sub._running = True
+        sub._start_activity_stats_scheduler()
+        assert done.wait(timeout=5.0)
+        sub._stop_activity_stats_scheduler()
+        assert calls == [
+            {
+                "event_retention_days": days[0],
+                "packet_retention_days": days[1],
+                "capture_packets": False,
+            }
+        ]
