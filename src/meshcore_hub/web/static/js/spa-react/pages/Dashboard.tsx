@@ -9,7 +9,9 @@ import {
   StackedBarChart,
   TrendLineChart,
 } from "@/components/charts/Charts";
-import { ObserverIcons } from "@/components/ObserverBadges";
+import { ChannelRef, FeatureLink, PacketRef, RouteRef } from "@/components/EntityLinks";
+import { MessageText } from "@/components/MessageText";
+import { ObserverList } from "@/components/ObserverBadges";
 import { PageHeader } from "@/components/PageHeader";
 import { RouteTypeBadge } from "@/components/RouteTypeBadge";
 import {
@@ -36,9 +38,12 @@ import {
   type BreakdownBucket,
 } from "@/utils/charts";
 import { formatNumber, useFormatDateTime } from "@/utils/format";
+import { packetsUrl } from "@/utils/links";
 
 interface Trend {
   key: string;
+  /** The full list behind the number. */
+  to: string;
   enabled: boolean;
   colorVar: string;
   icon: ReactNode;
@@ -72,6 +77,7 @@ interface RouteHealthEntry {
 }
 
 interface RouteOverviewItem {
+  id: string;
   from_label: string;
   to_label: string;
   enabled: boolean;
@@ -98,12 +104,14 @@ interface RecentAdvertisement {
   route_type?: string | null;
   received_at: string;
   observed_by?: string | null;
+  packet_hash?: string | null;
   observers?: ObserverInfo[];
 }
 
 interface ChannelMessage {
   received_at: string;
   text?: string | null;
+  packet_hash?: string | null;
 }
 
 interface RecentActivity {
@@ -203,7 +211,9 @@ function CompactTrendCard({ trend }: { trend: Trend }) {
         <div className="shrink-0">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <span className="text-[var(--panel-color)]">{trend.icon}</span>
-            {trend.title}
+            <Link to={trend.to} className="link link-hover">
+              {trend.title}
+            </Link>
           </h2>
           <div className="text-3xl font-semibold tabular-nums leading-none text-[var(--panel-color)] my-2">
             {formatNumber(trend.value)}
@@ -228,9 +238,12 @@ function CompactTrendCard({ trend }: { trend: Trend }) {
 function BreakdownLegend({
   buckets,
   colors,
+  linkFor,
 }: {
   buckets: BreakdownBucket[] | null | undefined;
   colors: string[];
+  /** Packets in a bucket, or null for a collective one. */
+  linkFor: (label: string) => string | null;
 }) {
   const total = buckets?.reduce((sum, b) => sum + b.count, 0) ?? 0;
   if (!buckets || total === 0) return null;
@@ -242,7 +255,9 @@ function BreakdownLegend({
             className="w-2.5 h-2.5 rounded-sm"
             style={{ background: colors[i % colors.length] }}
           ></span>
-          {b.label}
+          <FeatureLink feature="packets" to={linkFor(b.label)}>
+            {b.label}
+          </FeatureLink>
           <span className="opacity-70 tabular-nums">
             {((b.count / total) * 100).toFixed(1)}%
           </span>
@@ -284,8 +299,10 @@ function RoutesHealth({ routes }: { routes: RouteOverviewItem[] }) {
               className="flex-1 min-w-0 truncate"
               title={`${route.from_label} \u2192 ${route.to_label}`}
             >
-              {route.from_label} <span className="opacity-50">→</span>{" "}
-              {route.to_label}
+              <RouteRef id={route.id}>
+                {route.from_label} <span className="opacity-50">→</span>{" "}
+                {route.to_label}
+              </RouteRef>
             </span>
             <div className="flex gap-1 flex-shrink-0">
               {history.map((entry) => (
@@ -307,7 +324,9 @@ function RoutesHealth({ routes }: { routes: RouteOverviewItem[] }) {
       })}
       {hidden > 0 && (
         <p className="text-xs opacity-60 pt-1">
-          {t("dashboard.routes_more", { count: hidden })}
+          <Link to="/routes" className="link link-hover">
+            {t("dashboard.routes_more", { count: hidden })}
+          </Link>
         </p>
       )}
     </div>
@@ -502,6 +521,7 @@ export function DashboardPage() {
   const trends: Trend[] = [
     {
       key: "packets",
+      to: "/packets",
       enabled: showPackets,
       colorVar: "--color-packets",
       icon: <IconPackets className="h-5 w-5" />,
@@ -517,6 +537,7 @@ export function DashboardPage() {
     },
     {
       key: "messages",
+      to: "/messages",
       enabled: showMessages,
       colorVar: "--color-messages",
       icon: <IconMessages className="h-5 w-5" />,
@@ -530,6 +551,7 @@ export function DashboardPage() {
     },
     {
       key: "adverts",
+      to: "/advertisements",
       enabled: showAdverts,
       colorVar: "--color-adverts",
       icon: <IconAdvertisements className="h-5 w-5" />,
@@ -543,6 +565,7 @@ export function DashboardPage() {
     },
     {
       key: "nodes",
+      to: "/nodes",
       enabled: showNodes,
       colorVar: "--color-nodes",
       icon: <IconNodes className="h-5 w-5" />,
@@ -566,6 +589,10 @@ export function DashboardPage() {
       total: eventTypeTotal,
       buckets: packetBreakdown?.by_event_type,
       colors: ChartColors.breakdown,
+      linkFor: (label: string) =>
+        ["other", "unknown"].includes(label)
+          ? null
+          : packetsUrl({ event_type: label }),
     },
     {
       key: "path-width",
@@ -573,6 +600,9 @@ export function DashboardPage() {
       total: pathWidthTotal,
       buckets: packetBreakdown?.by_path_width,
       colors: ChartColors.breakdown.slice(0, 3),
+      // Labels are "1b", "2b" and "3b"
+      linkFor: (label: string) =>
+        packetsUrl({ path_hash_bytes: parseInt(label, 10) }),
     },
   ];
 
@@ -597,7 +627,9 @@ export function DashboardPage() {
                     <span className="text-[var(--panel-color)]">
                       {lead.icon}
                     </span>
-                    {lead.title}
+                    <Link to={lead.to} className="link link-hover">
+                      {lead.title}
+                    </Link>
                   </h2>
                   <p className="text-sm opacity-70">{lead.subtitle}</p>
                 </div>
@@ -656,7 +688,7 @@ export function DashboardPage() {
             <div
               className={`grid gap-4 min-w-0 ${showRouteCards ? "lg:col-span-5" : "sm:grid-cols-2 lg:col-span-12"}`}
             >
-              {breakdowns.map(({ key, title, total, buckets, colors }) => (
+              {breakdowns.map(({ key, title, total, buckets, colors, linkFor }) => (
                 <ChartCard
                   key={key}
                   colorVar="--color-packets"
@@ -672,7 +704,11 @@ export function DashboardPage() {
                     colors={colors}
                     className="h-20"
                   />
-                  <BreakdownLegend buckets={buckets} colors={colors} />
+                  <BreakdownLegend
+                    buckets={buckets}
+                    colors={colors}
+                    linkFor={linkFor}
+                  />
                 </ChartCard>
               ))}
             </div>
@@ -739,11 +775,13 @@ export function DashboardPage() {
                                 <RouteTypeBadge routeType={ad.route_type ?? null} />
                               </td>
                               <td className="text-right text-sm opacity-70">
-                                {formatTimeOnly(ad.received_at)}
+                                <PacketRef hash={ad.packet_hash}>
+                                  {formatTimeOnly(ad.received_at)}
+                                </PacketRef>
                               </td>
                               <td>
                                 {ad.observers && ad.observers.length >= 1 ? (
-                                  <ObserverIcons observers={ad.observers} />
+                                  <ObserverList observers={ad.observers} />
                                 ) : ad.observed_by ? (
                                   <span className="opacity-50">{"\u{1F4E1}"}</span>
                                 ) : (
@@ -776,7 +814,9 @@ export function DashboardPage() {
                     <div key={channel}>
                       <h3 className="font-semibold text-sm mb-2 flex items-center gap-2">
                         <span className="badge badge-info badge-sm">
-                          {labelForChannel(channel)}
+                          <ChannelRef idx={Number(channel)}>
+                            {labelForChannel(channel)}
+                          </ChannelRef>
                         </span>
                       </h3>
                       <div className="space-y-1 pl-3 border-l border-hairline">
@@ -786,13 +826,15 @@ export function DashboardPage() {
                             className="text-sm"
                           >
                             <span className="text-xs opacity-70 tabular-nums">
-                              {formatTimeShort(msg.received_at)}
+                              <PacketRef hash={msg.packet_hash}>
+                                {formatTimeShort(msg.received_at)}
+                              </PacketRef>
                             </span>{" "}
                             <span
                               className="break-words"
                               style={{ whiteSpace: "pre-wrap" }}
                             >
-                              {msg.text || ""}
+                              <MessageText text={msg.text || ""} isChannel />
                             </span>
                           </div>
                         ))}

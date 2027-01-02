@@ -59,6 +59,9 @@ def list_advertisements(
     public_key: Optional[str] = Query(
         None, description="Filter by source node public key"
     ),
+    packet_hash: Optional[str] = Query(
+        None, description="Filter by exact wire packet hash"
+    ),
     observed_by: Optional[list[str]] = Query(
         None, description="Filter by receiver node public keys"
     ),
@@ -114,6 +117,9 @@ def list_advertisements(
 
     if public_key:
         query = query.where(Advertisement.public_key == public_key)
+
+    if packet_hash:
+        query = query.where(Advertisement.packet_hash == packet_hash)
 
     if observed_by:
         query = query.where(

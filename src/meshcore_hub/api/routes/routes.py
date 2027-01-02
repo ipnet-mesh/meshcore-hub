@@ -405,6 +405,7 @@ def get_route(
     contributors = [
         ContributingObserver(
             node_id=oid,
+            public_key=obs_nodes[oid].public_key if oid in obs_nodes else None,
             name=obs_nodes[oid].name if oid in obs_nodes else None,
             match_count=cnt,
         )

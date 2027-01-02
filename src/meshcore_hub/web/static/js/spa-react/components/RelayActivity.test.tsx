@@ -57,7 +57,7 @@ describe("RelayActivity", () => {
     expect(screen.getByTestId("hourly")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "common.view_entity" }),
-    ).toHaveAttribute("href", "/packets?path_node=AA");
+    ).toHaveAttribute("href", "/packets?path_node=AA&observed_by=all");
   });
 
   it("hides exact-only figures when every packet was inferred", async () => {

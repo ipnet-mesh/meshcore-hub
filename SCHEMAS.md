@@ -534,7 +534,11 @@ When `RAW_PACKET_CAPTURE_ENABLED` is set (Compose derives it from `FEATURE_PACKE
 
 **`RawPacketRead` shape** mirrors the columns above plus a `redacted: bool` field and observer details (`observed_by`, `observer_name`, `observer_tag_name`). Channel-message packets on a channel above the requesting role's visibility level are returned with `redacted=true` and `raw_hex`/`decoded`/`source_pubkey_prefix` nulled; non-channel and visible-channel packets are returned in full. Responses are cached in Redis with a role-aware key.
 
-Filters: `search` (hash/raw_hex/observer, bounded to a recent window when no `since` given), `event_type`, `packet_type`, `channel_idx`, `route_type`, `public_key`/`pubkey_prefix`, `observed_by`, `decryptable`, `min_snr`/`max_snr`, `min_path_len`/`max_path_len`, `redacted`, `since`/`until`, `sort`/`order`, `limit`/`offset`.
+The detail endpoints, `GET /api/v1/packets/{id}` and `GET /api/v1/packet-groups/{packet_hash}`, also return `related`: the `source_node`, `message`, `advertisement` and `routes` connected to the packet. It is null for redacted packets, and only includes what the viewer may see. `source_node` is set only when exactly one node matches the sender prefix; the same applies to `sender_public_key` on `GET /api/v1/messages`. `routes` covers recent matches only.
+
+`GET /api/v1/messages` and `GET /api/v1/advertisements` accept `packet_hash`.
+
+Filters: `search` (hash/raw_hex/observer, bounded to a recent window when no `since` given), `event_type`, `packet_type`, `channel_idx`, `route_type`, `public_key`/`pubkey_prefix` (never matches redacted packets), `observed_by`, `decryptable`, `min_snr`/`max_snr`, `min_path_len`/`max_path_len`, `redacted`, `since`/`until`, `sort`/`order`, `limit`/`offset`.
 
 ---
 

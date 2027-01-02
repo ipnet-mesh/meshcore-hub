@@ -4,10 +4,12 @@ import { Link } from "react-router";
 
 import { ErrorAlert } from "@/components/Alerts";
 import { HourlyBarChart, TrendLineChart } from "@/components/charts/Charts";
+import { FeatureLink } from "@/components/EntityLinks";
 import { PathStatusBadge } from "@/components/PathStatusBadge";
 import { apiGet } from "@/utils/api";
 import { ChartColors } from "@/utils/charts";
 import { formatNumber } from "@/utils/format";
+import { packetsUrl } from "@/utils/links";
 import { qk } from "@/utils/queryKeys";
 import { formatPercent, nodeLabel, type NodeRelayStats } from "@/utils/topology";
 
@@ -39,12 +41,13 @@ export function RelayActivity({ publicKey }: { publicKey: string }) {
         <div className="flex items-center justify-between gap-2">
           <h2 className="card-title">{t("topology.relay_activity")}</h2>
           {exact && (
-            <Link
-              to={`/packets?path_node=${data.hashes[0]}`}
+            <FeatureLink
+              feature="packets"
+              to={packetsUrl({ path_node: data.hashes[0] })}
               className="btn btn-sm btn-ghost"
             >
               {t("common.view_entity", { entity: t("entities.packets") })}
-            </Link>
+            </FeatureLink>
           )}
         </div>
 

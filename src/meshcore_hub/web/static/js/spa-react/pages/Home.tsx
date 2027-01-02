@@ -311,6 +311,7 @@ export function HomePage() {
       icon: IconNodes,
       color: "nodes",
       title: t("entities.nodes"),
+      to: "/nodes",
       value: stats.total_nodes,
       description: t("home.all_discovered_nodes"),
     },
@@ -319,6 +320,7 @@ export function HomePage() {
       icon: IconAdvertisements,
       color: "adverts",
       title: t("entities.advertisements"),
+      to: "/advertisements",
       value: stats.advertisements_7d,
       description: t("time.last_7_days"),
     },
@@ -327,6 +329,7 @@ export function HomePage() {
       icon: IconMessages,
       color: "messages",
       title: t("entities.messages"),
+      to: "/messages",
       value: stats.messages_7d,
       description: t("time.last_7_days"),
     },
@@ -335,6 +338,7 @@ export function HomePage() {
       icon: IconPackets,
       color: "packets",
       title: t("entities.packets"),
+      to: "/packets",
       value: stats.packets_7d,
       description: t("time.last_n_days", { n: stats.packets_window_days }),
     },
@@ -391,7 +395,7 @@ export function HomePage() {
         <section
           className={`grid ${counters.length > 1 ? "grid-cols-2" : ""} ${counterCols} gap-x-4 gap-y-8 mb-10 sm:mb-14`}
         >
-          {counters.map(({ icon: Icon, color, title, value, description }) => (
+          {counters.map(({ icon: Icon, color, title, value, description, to }) => (
             <StatCard
               key={color}
               variant="strip"
@@ -400,6 +404,7 @@ export function HomePage() {
               title={title}
               value={value}
               description={description}
+              to={to}
             />
           ))}
         </section>
@@ -479,6 +484,7 @@ export function HomePage() {
                   color={getPageColor("members")}
                   title={t("members_page.operators")}
                   value={stats.total_operators ?? 0}
+                  to="/members"
                 />
                 <StatCard
                   variant="strip"
@@ -486,6 +492,7 @@ export function HomePage() {
                   color={getPageColor("members")}
                   title={t("members_page.members")}
                   value={stats.total_members ?? 0}
+                  to="/members"
                 />
               </div>
             </div>

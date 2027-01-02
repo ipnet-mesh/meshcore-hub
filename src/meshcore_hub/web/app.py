@@ -1176,6 +1176,7 @@ def create_app(
                         owner = {
                             "name": adopted_info.get("name"),
                             "callsign": adopted_info.get("callsign"),
+                            "profile_id": adopted_info.get("profile_id"),
                         }
 
                     nodes_with_location.append(

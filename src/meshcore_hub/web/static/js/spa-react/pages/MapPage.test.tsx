@@ -1,22 +1,45 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
+
+const { map, marker, clusters } = vi.hoisted(() => ({
+  map: { fitBounds: vi.fn(), setView: vi.fn() },
+  marker: { openPopup: vi.fn() },
+  clusters: {
+    hasLayer: () => true,
+    zoomToShowLayer: (_marker: unknown, done: () => void) => done(),
+  },
+}));
 
 vi.mock("react-leaflet", () => ({
   MapContainer: ({ children }: { children: ReactNode }) => (
     <div data-testid="mock-map">{children}</div>
   ),
   TileLayer: () => null,
-  Marker: () => <div data-testid="map-marker" />,
+  Marker: ({ ref }: { ref?: (marker: unknown) => void }) => {
+    useEffect(() => {
+      ref?.(marker);
+      return () => ref?.(null);
+    });
+    return <div data-testid="map-marker" />;
+  },
   Popup: () => null,
   Polyline: () => <div data-testid="map-link" />,
-  useMap: () => ({ fitBounds: () => {}, latLngToContainerPoint: () => ({ x: 0, y: 0 }) }),
+  useMap: () => map,
 }));
 
 vi.mock("@/components/MarkerClusterGroup", () => ({
-  MarkerClusterGroup: ({ children }: { children: ReactNode }) => (
-    <div data-testid="cluster-group">{children}</div>
-  ),
+  MarkerClusterGroup: ({
+    children,
+    ref,
+  }: {
+    children: ReactNode;
+    ref?: { current: unknown };
+  }) => {
+    if (ref) ref.current = clusters;
+    return <div data-testid="cluster-group">{children}</div>;
+  },
 }));
 
 vi.mock("leaflet", () => ({
@@ -75,6 +98,43 @@ describe("MapPage", () => {
     expect(
       within(group).getAllByTestId("map-marker").length,
     ).toBeGreaterThan(0);
+  });
+
+  it("centres on a linked node and opens its popup", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue(MAP_DATA);
+    map.fitBounds.mockClear();
+    renderWithProviders(<MapPage />, {
+      route: `/map?node=${"a".repeat(64)}`,
+    });
+    await waitFor(() => expect(marker.openPopup).toHaveBeenCalled());
+    expect(map.setView.mock.calls[0][0]).toEqual([40.7, -74.0]);
+    expect(map.fitBounds).not.toHaveBeenCalled();
+  });
+
+  it("says when a linked node is not on the map", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue(MAP_DATA);
+    renderWithProviders(<MapPage />, { route: "/map?node=ffff" });
+    expect(await screen.findByText("map.node_not_on_map")).toBeInTheDocument();
+  });
+
+  it("keeps its filters in the address", async () => {
+    vi.spyOn(api, "apiGet").mockResolvedValue(MAP_DATA);
+    const Address = () => <output>{useLocation().search}</output>;
+    renderWithProviders(
+      <>
+        <MapPage />
+        <Address />
+      </>,
+      { route: "/map?type=chat&labels=true" },
+    );
+    await screen.findByTestId("mock-map");
+    const [, type] = screen.getAllByRole("combobox");
+    expect(type).toHaveValue("chat");
+    fireEvent.change(type, { target: { value: "repeater" } });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "?type=repeater&labels=true",
+    );
+    expect(screen.queryByTestId("map-marker")).toBeNull();
   });
 
   it("shows an error on fetch failure", async () => {

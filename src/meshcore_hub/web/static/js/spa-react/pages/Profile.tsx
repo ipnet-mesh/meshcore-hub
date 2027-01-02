@@ -6,6 +6,7 @@ import { useAppConfig, hasRole } from "@/context/AppConfigContext";
 import { apiGet, apiPut } from "@/utils/api";
 import { qk, invalidate } from "@/utils/queryKeys";
 import { resolveNodeName, useFormatDateTime } from "@/utils/format";
+import { advertsUrl, mapUrl, nodesUrl } from "@/utils/links";
 import { hasOperatorOrAdmin } from "@/utils/profileHelpers";
 import { Loading, ErrorAlert, SuccessAlert } from "@/components/Alerts";
 import { CallsignBadge, RoleBadge } from "@/components/Badges";
@@ -97,6 +98,17 @@ function AdoptedNodesCard({
   className?: string;
 }) {
   const { t } = useTranslation();
+  const { features } = useAppConfig();
+  const filter = { adopted_by: profile.id };
+  const sections = [
+    { feature: "nodes", to: nodesUrl(filter), label: "entities.nodes" },
+    {
+      feature: "advertisements",
+      to: advertsUrl(filter),
+      label: "entities.advertisements",
+    },
+    { feature: "map", to: mapUrl(filter), label: "entities.map" },
+  ].filter(({ feature }) => features?.[feature] !== false);
   return (
     <div className={`card surface ${className ?? ""}`}>
       <div className="card-body">
@@ -106,6 +118,13 @@ function AdoptedNodesCard({
             {profile.nodes.map((node) => (
               <AdoptedNodeLink key={node.public_key} node={node} />
             ))}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-sm">
+              {sections.map(({ feature, to, label }) => (
+                <Link key={feature} to={to} className="link link-hover">
+                  {t("common.view_entity", { entity: t(label) })}
+                </Link>
+              ))}
+            </div>
           </div>
         ) : (
           <p className="opacity-60 text-sm py-4">

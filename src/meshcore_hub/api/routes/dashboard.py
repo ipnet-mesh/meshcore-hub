@@ -357,6 +357,7 @@ def get_recent_activity(
             adv_type=ad.adv_type or node_adv_types.get(ad.public_key),
             received_at=ad.received_at,
             route_type=ad.route_type,
+            packet_hash=ad.packet_hash,
             observers=observers_by_hash.get(ad.event_hash, []) if ad.event_hash else [],
             observed_by=(
                 observer_pk_map.get(ad.observer_node_id)
@@ -398,6 +399,7 @@ def get_recent_activity(
                 ),
                 pubkey_prefix=m.pubkey_prefix,
                 received_at=m.received_at,
+                packet_hash=m.packet_hash,
             )
             for m in channel_msgs
         ]

@@ -15,6 +15,11 @@ from meshcore_hub.api.channel_visibility import (
     resolve_user_role,
 )
 from meshcore_hub.api.dependencies import DbSession
+from meshcore_hub.api.related import (
+    find_related,
+    sender_prefix_clause,
+    visible_packet_clause,
+)
 from meshcore_hub.collector.path_stats import travelled_path_clauses
 from meshcore_hub.collector.routes import _hex_prefix_end
 from meshcore_hub.common.models import Node, NodeTag, PacketPathHop, RawPacket
@@ -62,6 +67,14 @@ def list_packet_groups(
         None,
         pattern=r"^([0-9A-Fa-f]{2}){1,3}$",
         description="Filter to flood packets relayed by this path hash (1-3 bytes)",
+    ),
+    source: Optional[str] = Query(
+        None,
+        pattern=r"^[0-9A-Fa-f]{8,64}$",
+        description="Filter by sender public key, or a prefix stored for it",
+    ),
+    observed_by: Optional[list[str]] = Query(
+        None, description="Filter by observer node public keys"
     ),
     since: Optional[datetime] = Query(None, description="Start timestamp"),
     until: Optional[datetime] = Query(None, description="End timestamp"),
@@ -150,10 +163,31 @@ def list_packet_groups(
             RawPacket.packet_hash.in_(relayed.correlate(None)),
             # Paths on channels the viewer cannot see are redacted; matching
             # on them here would disclose which repeaters they crossed.
-            or_(
-                RawPacket.channel_idx.is_(None),
-                RawPacket.channel_idx.in_(visible_indices),
-            ),
+            visible_packet_clause(visible_indices),
+        )
+
+    if source:
+        # Senders are redacted on those channels too.
+        group_query = group_query.where(
+            sender_prefix_clause(RawPacket.source_pubkey_prefix, source),
+            visible_packet_clause(visible_indices),
+        )
+
+    if observed_by:
+        # Match whole groups, so the reception counts still cover everyone.
+        heard = (
+            select(RawPacket.packet_hash)
+            .join(Node, Node.id == RawPacket.observer_node_id)
+            .where(
+                Node.public_key.in_(observed_by),
+                RawPacket.packet_hash.is_not(None),
+                RawPacket.received_at >= since,
+            )
+        )
+        if until:
+            heard = heard.where(RawPacket.received_at <= until)
+        group_query = group_query.where(
+            RawPacket.packet_hash.in_(heard.correlate(None))
         )
 
     if until:
@@ -357,4 +391,9 @@ def get_packet_group(
         redacted=all_redacted,
         raw_hex=rep_packet.raw_hex if rep_packet else None,
         decoded=rep_packet.decoded if rep_packet else None,
+        related=(
+            find_related(session, rep_packet, visible_indices, max_level)
+            if rep_packet
+            else None
+        ),
     )

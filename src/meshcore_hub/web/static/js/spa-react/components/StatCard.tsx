@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { formatNumber } from "@/utils/format";
 
 interface StatCardProps {
@@ -9,6 +10,8 @@ interface StatCardProps {
   description?: string;
   /** `card` is a boxed tile; `strip` is a large unboxed counter. */
   variant?: "card" | "strip";
+  /** Where the title leads. */
+  to?: string;
 }
 
 export function StatCard({
@@ -18,7 +21,15 @@ export function StatCard({
   value,
   description,
   variant = "card",
+  to,
 }: StatCardProps) {
+  const heading = to ? (
+    <Link to={to} className="link link-hover">
+      {title}
+    </Link>
+  ) : (
+    title
+  );
   if (variant === "strip") {
     const text = formatNumber(value);
     return (
@@ -38,7 +49,7 @@ export function StatCard({
         </div>
         <div className="stat-title flex items-center gap-2 mt-3 text-base font-medium text-base-content">
           {icon}
-          {title}
+          {heading}
         </div>
         {description && <div className="stat-desc mt-0.5">{description}</div>}
       </div>
@@ -53,7 +64,7 @@ export function StatCard({
       <div className="stat-figure icon-chip p-2.5">
         {icon}
       </div>
-      <div className="stat-title">{title}</div>
+      <div className="stat-title">{heading}</div>
       <div className="stat-value text-3xl font-semibold tabular-nums" style={{ color }}>{formatNumber(value)}</div>
       {description && <div className="stat-desc">{description}</div>}
     </div>

@@ -31,12 +31,15 @@ import {
 import { MobileSortSelect, SortableTableHeader } from "@/components/SortableTable";
 import {
   ObserverFilter,
-  ObserverIcons,
+  ObserverList,
 } from "@/components/ObserverBadges";
 import { Loading } from "@/components/Alerts";
+import { ChannelRef, NodeKeyRef, NodeRef } from "@/components/EntityLinks";
+import { LinkedFilters } from "@/components/LinkedFilters";
 import { LinkRow } from "@/components/LinkRow";
 import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
+import { MessageText } from "@/components/MessageText";
 import { PacketTime } from "@/components/PacketTime";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, EmptyRow } from "@/components/EmptyState";
@@ -57,6 +60,7 @@ interface Message {
   channel_name?: string | null;
   signature?: string | null;
   pubkey_prefix?: string | null;
+  sender_public_key?: string | null;
   sender_name?: string | null;
   sender_tag_name?: string | null;
   observed_by?: string | null;
@@ -91,6 +95,8 @@ export function Messages() {
 
   const messageType = searchParams.get("message_type") ?? "";
   const channelIdx = searchParams.get("channel_idx") ?? "";
+  const pubkeyPrefix = searchParams.get("pubkey_prefix") ?? "";
+  const packetHash = searchParams.get("packet_hash") ?? "";
   const includeSpamParam = searchParams.get("include_spam") === "true";
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 50;
@@ -123,6 +129,8 @@ export function Messages() {
       offset,
       messageType,
       channelIdx,
+      pubkeyPrefix,
+      packetHash,
       includeSpam,
       sort,
       order,
@@ -166,6 +174,8 @@ export function Messages() {
         sort,
         order,
       };
+      if (pubkeyPrefix) apiParams.pubkey_prefix = pubkeyPrefix;
+      if (packetHash) apiParams.packet_hash = packetHash;
       if (observedBy) apiParams.observed_by = observedBy;
       if (includeSpam) apiParams.include_spam = true;
 
@@ -204,6 +214,9 @@ export function Messages() {
 
   const senderBlock = (msg: Message, emphasize = false): ReactNode => {
     const senderName = msg.sender_tag_name || msg.sender_name;
+    if (msg.sender_public_key) {
+      return <NodeRef publicKey={msg.sender_public_key} name={senderName} />;
+    }
     if (senderName) {
       return emphasize ? (
         <span className="font-medium">{senderName}</span>
@@ -214,6 +227,12 @@ export function Messages() {
     const prefix = (msg.pubkey_prefix || "").slice(0, 12);
     if (prefix) return <span className="font-mono text-xs">{prefix}</span>;
     return <span className="opacity-50">-</span>;
+  };
+
+  const channelLabel = (msg: Message, label: string | null): ReactNode => {
+    const text = label || t("messages.type_channel");
+    if (msg.channel_idx == null) return text;
+    return <ChannelRef idx={msg.channel_idx}>{text}</ChannelRef>;
   };
 
   const spamBadge = (msg: Message): ReactNode => {
@@ -236,7 +255,7 @@ export function Messages() {
 
   const renderReceivers = (msg: Message, variant: "mobile" | "desktop") => {
     if (msg.observers && msg.observers.length >= 1) {
-      return <ObserverIcons observers={msg.observers} />;
+      return <ObserverList observers={msg.observers} />;
     }
     if (msg.observed_by) {
       return (
@@ -252,6 +271,9 @@ export function Messages() {
   const headerParams: Record<string, string> = {
     message_type: messageType,
     channel_idx: channelIdx,
+    pubkey_prefix: pubkeyPrefix,
+    packet_hash: packetHash,
+    observed_by: observerFilter.param,
     limit: String(limit),
   };
   if (includeSpam) headerParams.include_spam = "true";
@@ -278,7 +300,10 @@ export function Messages() {
 
       {filterPanel.open && (
         <div className="mb-4">
-          <FilterForm basePath="/messages">
+          <FilterForm
+            basePath="/messages"
+            keep={["pubkey_prefix", "packet_hash"]}
+          >
             <FilterField label={t("common.type")}>
               <FilterSelect
                 name="message_type"
@@ -342,6 +367,21 @@ export function Messages() {
       )}
 
       <ObserverFilter {...observerFilter.filter} />
+      <LinkedFilters
+        basePath="/messages"
+        filters={[
+          {
+            param: "pubkey_prefix",
+            label: t("common.from"),
+            value: <NodeKeyRef publicKey={pubkeyPrefix} />,
+          },
+          {
+            param: "packet_hash",
+            label: t("entities.packet"),
+            value: packetHash,
+          },
+        ]}
+      />
 
       {items === null ? (
         !error && <Loading />
@@ -388,7 +428,7 @@ export function Messages() {
                 );
                 const fromPrimary = isChannel ? (
                   <span className="font-medium">
-                    {chInfo.label || t("messages.type_channel")}
+                    {channelLabel(msg, chInfo.label)}
                   </span>
                 ) : (
                   senderBlock(msg)
@@ -430,7 +470,7 @@ export function Messages() {
                         </div>
                       </div>
                       <p className="text-sm mt-2 break-words whitespace-pre-wrap">
-                        {displayMessage}
+                        <MessageText text={displayMessage} isChannel={isChannel} />
                       </p>
                     </div>
                   </LinkRow>
@@ -499,7 +539,7 @@ export function Messages() {
                     );
                     const fromPrimary = isChannel ? (
                       <span className="font-medium">
-                        {chInfo.label || t("messages.type_channel")}
+                        {channelLabel(msg, chInfo.label)}
                       </span>
                     ) : (
                       senderBlock(msg, true)
@@ -528,7 +568,7 @@ export function Messages() {
                         <td className="break-words max-w-md">
                           <div className="flex items-start gap-2">
                             <span style={{ whiteSpace: "pre-wrap" }}>
-                              {displayMessage}
+                              <MessageText text={displayMessage} isChannel={isChannel} />
                             </span>
                             {spamBadge(msg)}
                           </div>

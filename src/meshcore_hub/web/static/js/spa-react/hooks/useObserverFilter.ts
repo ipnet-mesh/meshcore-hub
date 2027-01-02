@@ -1,15 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
 
 import type { MultiSelectOption } from "@/components/MultiSelect";
 import { apiGet } from "@/utils/api";
 import { truncateKey } from "@/utils/format";
+import { ALL_OBSERVERS } from "@/utils/links";
 import { qk } from "@/utils/queryKeys";
 
 const STORAGE_KEY = "meshcore-observers-selected";
 // Codes are stored beside public keys, so observers that join later count too.
 const IATA_PREFIX = "iata:";
+const PARAM = "observed_by";
+const PUBLIC_KEY = /^[0-9a-f]{64}$/i;
 
 interface ObserverNode {
   public_key: string;
@@ -39,11 +42,26 @@ function saveSelection(selected: string[]): void {
   }
 }
 
-/** Observer selection shared by every list page and remembered per browser. */
+/**
+ * Observer selection shared by every list page and remembered per browser.
+ *
+ * `observed_by` in the address comes first, so a shared link shows what its
+ * sender saw. Opening one does not replace the remembered choice; only picking
+ * observers does.
+ */
 export function useObserverFilter(basePath: string) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [stored, setStored] = useState(loadSelection);
+  const [saved, setSaved] = useState(loadSelection);
+
+  const param = searchParams.get(PARAM);
+  const stored = useMemo(
+    () =>
+      param === null
+        ? saved
+        : param.split(",").filter((id) => id && id !== ALL_OBSERVERS),
+    [param, saved],
+  );
 
   const params = { limit: 500, observer: true };
   const { data, isPending } = useQuery({
@@ -71,7 +89,20 @@ export function useObserverFilter(basePath: string) {
       regions.length === 0 ||
       (node.iata && regions.includes(IATA_PREFIX + node.iata)),
   );
-  const observers: MultiSelectOption[] = inRegion
+  // A link may name a node that no longer observes. Keep it, as dropping the
+  // filter would show every observer instead of none.
+  const unknown =
+    param !== null && data
+      ? stored.filter(
+          (id) =>
+            PUBLIC_KEY.test(id) &&
+            !(data.items ?? []).some((node) => node.public_key === id),
+        )
+      : [];
+  const observers: MultiSelectOption[] = [
+    ...inRegion,
+    ...unknown.map((id): ObserverNode => ({ public_key: id })),
+  ]
     .map((node) => ({
       id: node.public_key,
       name:
@@ -95,6 +126,15 @@ export function useObserverFilter(basePath: string) {
         ? inRegion.map((node) => node.public_key).sort()
         : [];
 
+  // Put the remembered choice in the address, so that it can be shared.
+  const shared = selected.join(",");
+  useEffect(() => {
+    if (param !== null || !shared) return;
+    const sp = new URLSearchParams(searchParams);
+    sp.set(PARAM, shared);
+    navigate(`${basePath}?${sp}`, { replace: true });
+  }, [param, shared, searchParams, basePath, navigate]);
+
   const onChange = (next: string[]) => {
     // Choosing a region drops observers outside it rather than hiding them.
     const codes = next.filter((id) => id.startsWith(IATA_PREFIX));
@@ -106,13 +146,13 @@ export function useObserverFilter(basePath: string) {
     const kept =
       codes.length > 0 ? next.filter((id) => !outside.has(id)) : next;
     saveSelection(kept);
-    setStored(kept);
-    if (searchParams.has("page")) {
-      const sp = new URLSearchParams(searchParams);
-      sp.delete("page");
-      const qs = sp.toString();
-      navigate(qs ? `${basePath}?${qs}` : basePath);
-    }
+    setSaved(kept);
+    const sp = new URLSearchParams(searchParams);
+    sp.delete("page");
+    if (kept.length > 0) sp.set(PARAM, kept.join(","));
+    else sp.delete(PARAM);
+    const qs = sp.toString();
+    navigate(qs ? `${basePath}?${qs}` : basePath, { replace: true });
   };
 
   return {
@@ -120,7 +160,9 @@ export function useObserverFilter(basePath: string) {
     filter: { areas, observers, selected, onChange },
     /** Public keys to filter by; undefined means every observer. */
     observedBy: observedBy.length > 0 ? observedBy : undefined,
-    /** False until a remembered selection has been checked. */
+    /** The choice as it appears in the address, for links within the page. */
+    param: param ?? "",
+    /** False until a selection has been checked. */
     ready: stored.length === 0 || !isPending,
   };
 }

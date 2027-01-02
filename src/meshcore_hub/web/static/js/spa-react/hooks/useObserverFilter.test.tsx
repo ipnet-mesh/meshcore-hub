@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ObserverFilter } from "@/components/ObserverBadges";
@@ -69,6 +70,44 @@ describe("useObserverFilter", () => {
     renderWithProviders(<Probe />);
     expect(result()).toBe("waiting");
     await waitFor(() => expect(result()).toBe("everyone"));
+  });
+
+  const Address = () => <p data-testid="address">{useLocation().search}</p>;
+  const renderAt = (route: string) =>
+    renderWithProviders(
+      <>
+        <Probe />
+        <Address />
+      </>,
+      { route },
+    );
+  const address = () => screen.getByTestId("address").textContent;
+
+  it("puts a remembered choice in the address", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["aaa"]));
+    renderAt("/messages?sort=time");
+    await waitFor(() => expect(address()).toBe("?sort=time&observed_by=aaa"));
+  });
+
+  it("prefers the address, without replacing the remembered choice", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["aaa"]));
+    renderAt("/messages?observed_by=bbb");
+    await waitFor(() => expect(result()).toBe("bbb"));
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('["aaa"]');
+  });
+
+  it("shows everything for a link from an entity", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["aaa"]));
+    renderAt("/messages?observed_by=all");
+    await openFilter();
+    expect(result()).toBe("everyone");
+    expect(address()).toBe("?observed_by=all");
+  });
+
+  it("still filters by a linked node that no longer observes", async () => {
+    const gone = "d".repeat(64);
+    renderAt(`/messages?observed_by=${gone}`);
+    await waitFor(() => expect(result()).toBe(gone));
   });
 
   it("ignores damaged storage", () => {

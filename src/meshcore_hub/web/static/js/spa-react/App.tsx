@@ -20,6 +20,7 @@ import { Nodes } from "@/pages/Nodes";
 import { NodeDetailPage } from "@/pages/NodeDetail";
 import { Channels } from "@/pages/Channels";
 import { RoutesPage } from "@/pages/Routes";
+import { RouteDetailPage } from "@/pages/RouteDetail";
 import { Repeaters } from "@/pages/Repeaters";
 import { Messages } from "@/pages/Messages";
 import { Advertisements } from "@/pages/Advertisements";
@@ -70,6 +71,10 @@ function useNavActiveState() {
       document.title = titles[pathname];
     } else if (pathname.startsWith("/nodes/")) {
       document.title = compose("entities.node_detail");
+    } else if (pathname.startsWith("/routes/")) {
+      document.title = compose("routes.detail_title");
+    } else if (pathname.startsWith("/packets/")) {
+      document.title = compose("packets.detail_title");
     } else {
       document.title = networkName;
     }
@@ -148,14 +153,24 @@ function AppRoutes() {
         />
       )}
       {features.routes !== false && (
-        <Route
-          path="/routes"
-          element={
-            <ErrorBoundary>
-              <RoutesPage />
-            </ErrorBoundary>
-          }
-        />
+        <>
+          <Route
+            path="/routes"
+            element={
+              <ErrorBoundary>
+                <RoutesPage />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path="/routes/:id"
+            element={
+              <ErrorBoundary>
+                <RouteDetailPage />
+              </ErrorBoundary>
+            }
+          />
+        </>
       )}
       {features.topology !== false && (
         <Route
@@ -287,7 +302,9 @@ export function App() {
   const [queryClient] = useState(createQueryClient);
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      {/* Filters are controlled by the address. As transitions, its updates would
+          arrive late and make checkboxes spring back. */}
+      <BrowserRouter useTransitions={false}>
         <Shell />
       </BrowserRouter>
     </QueryClientProvider>

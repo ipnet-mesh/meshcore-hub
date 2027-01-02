@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { Loading } from "@/components/Alerts";
 import { EmptyRow } from "@/components/EmptyState";
+import { FeatureLink } from "@/components/EntityLinks";
 import {
   autoSubmit,
   FilterField,
@@ -23,6 +24,7 @@ import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiGet } from "@/utils/api";
 import { formatNumber, formatRelativeTime } from "@/utils/format";
+import { packetsUrl } from "@/utils/links";
 import { qk } from "@/utils/queryKeys";
 import {
   formatPercent,
@@ -269,12 +271,12 @@ export function Repeaters() {
                       <td className="text-right">
                         {/* A shared hash would list other repeaters' packets. */}
                         {entry.hashes.length > 0 ? (
-                          <Link
-                            to={`/packets?path_node=${entry.hashes[0]}`}
-                            className="link link-hover"
+                          <FeatureLink
+                            feature="packets"
+                            to={packetsUrl({ path_node: entry.hashes[0] })}
                           >
                             {formatNumber(entry.packet_count)}
-                          </Link>
+                          </FeatureLink>
                         ) : (
                           formatNumber(entry.packet_count)
                         )}
@@ -303,6 +305,7 @@ export function Repeaters() {
               days: String(days),
               include_ambiguous: includeAmbiguous ? "true" : "",
               include_unknown: includeUnknown ? "true" : "",
+              observed_by: observerFilter.param,
               limit: String(limit),
             }}
           />

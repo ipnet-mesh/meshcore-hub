@@ -20,9 +20,9 @@ test.describe.serial("routes (admin)", () => {
     await expect(legacy.locator("canvas").first()).toBeVisible();
     await expect(legacy.getByText("Now", { exact: true })).toBeVisible();
 
-    // Recent match rows navigate into the packet group detail.
+    // Recent matches link to the packet group detail.
     await legacy.getByText("Recent Packets").waitFor();
-    await legacy.locator("div.cursor-pointer").first().click();
+    await legacy.locator('a[href^="/packets/hash/"]').first().click();
     await expect(page).toHaveURL(/\/packets\/hash\//);
 
     // Operator-owned card links to the owner's profile.

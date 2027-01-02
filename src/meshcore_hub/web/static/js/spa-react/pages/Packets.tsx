@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { useAppConfig } from "@/context/AppConfigContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { useObserverFilter } from "@/hooks/useObserverFilter";
 import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
@@ -21,6 +22,8 @@ import {
   FilterSelect,
   autoSubmit,
 } from "@/components/FilterForm";
+import { ChannelRef, NodeKeyRef } from "@/components/EntityLinks";
+import { LinkedFilters } from "@/components/LinkedFilters";
 import { LinkRow } from "@/components/LinkRow";
 import { ListResults } from "@/components/ListResults";
 import {
@@ -29,6 +32,7 @@ import {
 } from "@/components/SortableTable";
 import { Loading } from "@/components/Alerts";
 import { ListToolbar } from "@/components/ListToolbar";
+import { ObserverFilter } from "@/components/ObserverBadges";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, EmptyRow } from "@/components/EmptyState";
 import { IconPath, IconPackets, IconRuler, IconSatelliteDish } from "@/components/icons";
@@ -96,7 +100,11 @@ function ChannelLabel({
   const text = name ? `${name} (${packet.channel_idx})` : `${packet.channel_idx}`;
   return (
     <>
-      {text}
+      {packet.redacted ? (
+        text
+      ) : (
+        <ChannelRef idx={packet.channel_idx}>{text}</ChannelRef>
+      )}
       {packet.redacted && (
         <>
           {" "}
@@ -163,6 +171,7 @@ export function Packets() {
   const channelIdx = searchParams.get("channel_idx") ?? "";
   const pathHashBytes = searchParams.get("path_hash_bytes") ?? "";
   const pathNode = searchParams.get("path_node") ?? "";
+  const source = searchParams.get("source") ?? "";
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
   const sort = searchParams.get("sort") ?? "time";
@@ -177,6 +186,8 @@ export function Packets() {
     pathNode !== "";
   const filterPanel = useFilterPanel(hasActiveFilters);
 
+  const observerFilter = useObserverFilter("/packets");
+  const { observedBy } = observerFilter;
   const autoRefresh = useAutoRefresh();
 
   const { data, error: queryError, isPlaceholderData } = useQuery({
@@ -187,11 +198,14 @@ export function Packets() {
       channelIdx,
       pathHashBytes,
       pathNode,
+      source,
+      observedBy,
       limit,
       offset,
       sort,
       order,
     }),
+    enabled: observerFilter.ready,
     refetchInterval: autoRefresh.refetchInterval,
     queryFn: async ({ signal }) => {
       const apiParams: Record<string, unknown> = {
@@ -205,6 +219,8 @@ export function Packets() {
       if (channelIdx !== "") apiParams.channel_idx = channelIdx;
       if (pathHashBytes !== "") apiParams.path_hash_bytes = pathHashBytes;
       if (pathNode) apiParams.path_node = pathNode;
+      if (source) apiParams.source = source;
+      if (observedBy) apiParams.observed_by = observedBy;
 
       const [groupsData, channelsData] = await Promise.all([
         apiGet<PacketGroupsResponse>("/api/v1/packet-groups", apiParams, {
@@ -240,6 +256,8 @@ export function Packets() {
     channel_idx: channelIdx,
     path_hash_bytes: pathHashBytes,
     path_node: pathNode,
+    source,
+    observed_by: observerFilter.param,
     limit: String(limit),
   };
   const noneFound = t("common.no_entity_found", {
@@ -263,7 +281,7 @@ export function Packets() {
 
       {filterPanel.open && (
         <div className="mb-4">
-          <FilterForm basePath="/packets">
+          <FilterForm basePath="/packets" keep={["source"]}>
             <FilterField label={t("common.search")}>
               <input
                 type="text"
@@ -335,6 +353,18 @@ export function Packets() {
         </div>
       )}
 
+      <ObserverFilter {...observerFilter.filter} />
+      <LinkedFilters
+        basePath="/packets"
+        filters={[
+          {
+            param: "source",
+            label: t("packets.col_source"),
+            value: <NodeKeyRef publicKey={source} />,
+          },
+        ]}
+      />
+
       {packets === null ? (
         !error && <Loading />
       ) : (
@@ -360,16 +390,19 @@ export function Packets() {
               <EmptyState>{noneFound}</EmptyState>
             ) : (
               packets.map((p, i) => (
-                <Link
+                <LinkRow
+                  as="div"
                   key={p.packet_hash ?? p.receptions?.[0]?.packet_id ?? i}
                   to={packetUrl(p)}
-                  className="card surface surface-interactive block"
+                  className="card surface"
                 >
                   <div className="card-body p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-mono text-sm truncate">
-                          {p.event_type || "—"}
+                          <Link to={packetUrl(p)} className="link link-hover">
+                            {p.event_type || "—"}
+                          </Link>
                         </div>
                         <div className="text-xs opacity-60">
                           <ChannelLabel packet={p} channelNames={channelNames} />
@@ -385,7 +418,7 @@ export function Packets() {
                       </div>
                     </div>
                   </div>
-                </Link>
+                </LinkRow>
               ))
             )}
           </div>

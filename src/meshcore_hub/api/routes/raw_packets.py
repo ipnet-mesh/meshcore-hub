@@ -15,6 +15,11 @@ from meshcore_hub.api.channel_visibility import (
     resolve_user_role,
 )
 from meshcore_hub.api.dependencies import DbSession
+from meshcore_hub.api.related import (
+    find_related,
+    sender_prefix_clause,
+    visible_packet_clause,
+)
 from meshcore_hub.common.models import Node, RawPacket
 from meshcore_hub.common.schemas.raw_packets import RawPacketList, RawPacketRead
 
@@ -103,6 +108,10 @@ def list_raw_packets(
     offset: int = Query(0, ge=0, description="Page offset"),
 ) -> RawPacketList:
     """List raw packets with filtering, redaction, and pagination."""
+    role = resolve_user_role(request)
+    max_level = get_max_visibility_level(role)
+    visible_indices = get_visible_channel_indices(session, max_level)
+
     ObserverNode = aliased(Node)
 
     query = select(
@@ -148,7 +157,11 @@ def list_raw_packets(
 
     source_prefix = public_key or pubkey_prefix
     if source_prefix:
-        query = query.where(RawPacket.source_pubkey_prefix == source_prefix)
+        # Senders are redacted on channels the viewer cannot see.
+        query = query.where(
+            sender_prefix_clause(RawPacket.source_pubkey_prefix, source_prefix),
+            visible_packet_clause(visible_indices),
+        )
 
     if observed_by:
         query = query.where(ObserverNode.public_key.in_(observed_by))
@@ -179,10 +192,6 @@ def list_raw_packets(
     # Channel-visibility: a row is "redacted" when it is a channel packet on a
     # channel the role cannot see. Apply the `redacted` filter at SQL level (not
     # post-fetch) so pagination counts stay stable.
-    role = resolve_user_role(request)
-    max_level = get_max_visibility_level(role)
-    visible_indices = get_visible_channel_indices(session, max_level)
-
     is_redacted = RawPacket.channel_idx.is_not(None) & RawPacket.channel_idx.not_in(
         visible_indices
     )
@@ -311,10 +320,13 @@ def get_raw_packet(
             .one_or_none()
         )
 
-    return _build_read(
+    read = _build_read(
         result[0],
         observer_pk=result.observer_pk,
         observer_name=result.observer_name,
         observer_node=observer_node,
         visible_indices=visible_indices,
     )
+    if not read.redacted:
+        read.related = find_related(session, result[0], visible_indices, max_level)
+    return read

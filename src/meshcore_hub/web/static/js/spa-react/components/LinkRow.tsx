@@ -27,6 +27,8 @@ export function LinkRow({
 
   const handleClick = (e: MouseEvent<HTMLElement>) => {
     if (!to || e.defaultPrevented) return;
+    // React also reports clicks in panels opened from the row.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     // Links and buttons inside the row keep their own behaviour.
     if ((e.target as Element).closest(INTERACTIVE)) return;
     // Selecting text to copy it ends with a click.
