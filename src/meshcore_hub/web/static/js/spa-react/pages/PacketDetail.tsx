@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
 import { useFormatDateTime } from "@/utils/format";
 import { Loading, WarningBadge } from "@/components/Alerts";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { NodeRef, PacketRef } from "@/components/EntityLinks";
 import { NotFoundState } from "@/components/NotFoundState";
 import { IconPackets } from "@/components/icons";
+import { PacketLinks, type RelatedEntities } from "@/components/PacketLinks";
 import { DefinitionGrid } from "@/components/Definition";
 import {
   buildChannelNames,
@@ -20,7 +22,6 @@ import {
   RedactedNotice,
   RawHexBlock,
   DecodedJsonBlock,
-  channelNameDisplay,
 } from "@/components/PacketParts";
 
 interface PacketDetailData {
@@ -40,6 +41,7 @@ interface PacketDetailData {
   redacted: boolean;
   raw_hex: string | null;
   decoded: unknown;
+  related?: RelatedEntities | null;
 }
 
 interface ChannelsResponse {
@@ -79,7 +81,6 @@ export function PacketDetail() {
       : null;
 
   const leaf = packet?.packet_hash || packet?.event_type || "";
-  const channelDisplay = channelNameDisplay(channelNames, packet?.channel_idx ?? null);
 
   return (
     <div>
@@ -117,14 +118,10 @@ export function PacketDetail() {
                 </Field>
                 <Field label={t("common.observers")}>
                   {packet.observed_by ? (
-                    <Link
-                      to={`/nodes/${packet.observed_by}`}
-                      className="link link-hover"
-                    >
-                      {packet.observer_tag_name ||
-                        packet.observer_name ||
-                        packet.observed_by}
-                    </Link>
+                    <NodeRef
+                      publicKey={packet.observed_by}
+                      name={packet.observer_tag_name || packet.observer_name}
+                    />
                   ) : (
                     <span className="opacity-50">—</span>
                   )}
@@ -132,21 +129,14 @@ export function PacketDetail() {
                 <Field label={t("packets.col_event_type")}>
                   {packet.event_type || "—"}
                 </Field>
-                <Field label={t("entities.channel")}>{channelDisplay}</Field>
-                <Field label={t("packets.col_source")}>
-                  {packet.source_pubkey_prefix ? (
-                    <code className="font-mono text-xs">
-                      {packet.source_pubkey_prefix}
-                    </code>
-                  ) : (
-                    <span className="opacity-50">—</span>
-                  )}
-                </Field>
+                <PacketLinks packet={packet} channelNames={channelNames} />
                 <Field label={t("packets.packet_hash")}>
                   {packet.packet_hash ? (
-                    <code className="font-mono text-xs">
-                      {packet.packet_hash}
-                    </code>
+                    <PacketRef hash={packet.packet_hash}>
+                      <code className="font-mono text-xs">
+                        {packet.packet_hash}
+                      </code>
+                    </PacketRef>
                   ) : (
                     <span className="opacity-50">—</span>
                   )}

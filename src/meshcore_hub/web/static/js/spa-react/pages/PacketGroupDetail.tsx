@@ -1,28 +1,19 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { usePageTitle } from "@/hooks/usePageTitle";
-import { apiGet, isAbortError } from "@/utils/api";
+import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
-import {
-  formatNumber,
-  resolveNodeName,
-  truncateKey,
-  useFormatDateTime,
-} from "@/utils/format";
+import { formatNumber, useFormatDateTime } from "@/utils/format";
 import { groupByObserver } from "@/utils/packetGroupHelpers";
 import { Loading, WarningBadge } from "@/components/Alerts";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { NodeRef } from "@/components/EntityLinks";
 import { IconPackets, IconSatelliteDish } from "@/components/icons";
 import { NotFoundState } from "@/components/NotFoundState";
+import { PacketLinks, type RelatedEntities } from "@/components/PacketLinks";
+import { PathHop } from "@/components/PathHop";
 import { TimeAgo } from "@/components/TimeAgo";
 import { DefinitionGrid } from "@/components/Definition";
 import {
@@ -35,13 +26,11 @@ import {
   RedactedNotice,
   RawHexBlock,
   DecodedJsonBlock,
-  channelNameDisplay,
 } from "@/components/PacketParts";
 
 const PATH_MAX_BADGES = 16;
 const PATH_HEAD = 7;
 const PATH_TAIL = 7;
-const PATH_POPOVER_NODE_CAP = 8;
 
 interface Reception {
   packet_id: string;
@@ -68,29 +57,12 @@ interface PacketGroupData {
   redacted: boolean;
   raw_hex: string | null;
   decoded: unknown;
+  related?: RelatedEntities | null;
   receptions: Reception[];
 }
 
 interface ChannelsResponse {
   items: ChannelItem[];
-}
-
-interface NodeItem {
-  public_key: string;
-  name: string | null;
-  tags?: { key: string; value: string }[];
-}
-
-interface NodesResponse {
-  items: NodeItem[];
-  total: number;
-}
-
-interface PopoverAnchor {
-  hash: string;
-  left: number;
-  bottom: number;
-  top: number;
 }
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
@@ -102,33 +74,12 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function PathBadge({
-  hash,
-  onOpen,
-}: {
-  hash: string;
-  onOpen: (e: React.MouseEvent, hash: string) => void;
-}) {
-  return (
-    <span
-      className="badge badge-sm badge-primary font-mono text-xs cursor-pointer"
-      data-testid="path-hop"
-      data-hash={hash}
-      onClick={(e) => onOpen(e, hash)}
-    >
-      {hash}
-    </span>
-  );
-}
-
 function PathFlow({
   reception,
   sourcePrefix,
-  onBadgeOpen,
 }: {
   reception: Reception;
   sourcePrefix: string | null;
-  onBadgeOpen: (e: React.MouseEvent, hash: string) => void;
 }) {
   const { t } = useTranslation();
   const hashes = reception.path_hashes ?? [];
@@ -137,7 +88,7 @@ function PathFlow({
   if (hashes.length > 0) {
     if (hashes.length <= PATH_MAX_BADGES) {
       middle = hashes.map((h, i) => (
-        <PathBadge key={`${i}-${h}`} hash={h} onOpen={onBadgeOpen} />
+        <PathHop key={`${i}-${h}`} hash={h} />
       ));
     } else {
       const hidden = hashes.length - PATH_HEAD - PATH_TAIL;
@@ -145,7 +96,7 @@ function PathFlow({
         ...hashes
           .slice(0, PATH_HEAD)
           .map((h, i) => (
-            <PathBadge key={`head-${i}-${h}`} hash={h} onOpen={onBadgeOpen} />
+            <PathHop key={`head-${i}-${h}`} hash={h} />
           )),
         <span
           key="ellipsis"
@@ -157,7 +108,7 @@ function PathFlow({
         ...hashes
           .slice(-PATH_TAIL)
           .map((h, i) => (
-            <PathBadge key={`tail-${i}-${h}`} hash={h} onOpen={onBadgeOpen} />
+            <PathHop key={`tail-${i}-${h}`} hash={h} />
           )),
       ];
     }
@@ -212,16 +163,6 @@ export function PacketGroupDetail() {
   const { hash } = useParams();
   const { formatDateTime } = useFormatDateTime();
 
-  const [popover, setPopover] = useState<PopoverAnchor | null>(null);
-  const [popoverPos, setPopoverPos] = useState<{
-    left: number;
-    top: number;
-  } | null>(null);
-  const [popoverNodes, setPopoverNodes] = useState<NodeItem[] | null>(null);
-  const [popoverTotal, setPopoverTotal] = useState(0);
-  const [popoverError, setPopoverError] = useState<string | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-
   const groupQuery = useQuery({
     queryKey: qk.packets.group(hash ?? ""),
     queryFn: ({ signal }) =>
@@ -248,101 +189,10 @@ export function PacketGroupDetail() {
         : String(groupQuery.error)
       : null;
 
-  useEffect(() => {
-    const onDocClick = (ev: MouseEvent) => {
-      if (
-        popoverRef.current &&
-        !popoverRef.current.contains(ev.target as Node)
-      ) {
-        setPopover(null);
-      }
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setPopover(null);
-    };
-    document.addEventListener("click", onDocClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("click", onDocClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, []);
-
-  const popoverHash = popover?.hash ?? null;
-  useEffect(() => {
-    if (!popoverHash) return;
-    let cancelled = false;
-    setPopoverNodes(null);
-    setPopoverError(null);
-    apiGet<NodesResponse>("/api/v1/nodes", {
-      pubkey_prefix: popoverHash,
-      sort: "name",
-      order: "asc",
-      limit: PATH_POPOVER_NODE_CAP,
-    })
-      .then((data) => {
-        if (cancelled) return;
-        const items = (data.items || [])
-          .slice()
-          .sort((a, b) =>
-            resolveNodeName(a).localeCompare(resolveNodeName(b)),
-          );
-        setPopoverNodes(items);
-        setPopoverTotal(data.total || 0);
-      })
-      .catch((e) => {
-        if (cancelled || isAbortError(e)) return;
-        setPopoverError(e instanceof Error ? e.message : String(e));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [popoverHash]);
-
-  useLayoutEffect(() => {
-    if (!popover || !popoverRef.current) return;
-    const el = popoverRef.current;
-    const margin = 8;
-    const pw = el.offsetWidth || 256;
-    const ph = el.offsetHeight || 0;
-    let left = Math.min(popover.left, window.innerWidth - pw - margin);
-    if (left < margin) left = margin;
-    let top = popover.bottom + 4;
-    if (
-      top + ph + margin > window.innerHeight &&
-      popover.top - ph - 4 > margin
-    ) {
-      top = popover.top - ph - 4;
-    }
-    setPopoverPos({
-      left: left + window.scrollX,
-      top: top + window.scrollY,
-    });
-  }, [popover, popoverNodes, popoverError]);
-
-  const openPathPopover = (e: React.MouseEvent, pathHash: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setPopoverPos(null);
-    setPopover({
-      hash: pathHash,
-      left: rect.left,
-      bottom: rect.bottom,
-      top: rect.top,
-    });
-  };
-
   const leaf = group?.packet_hash || group?.event_type || "";
   const receptions = group?.receptions ?? [];
   const sourcePrefix = group?.source_pubkey_prefix ?? null;
   const observerGroups = groupByObserver(receptions);
-  const moreCount = popoverTotal - (popoverNodes?.length ?? 0);
-
-  const channelDisplay = channelNameDisplay(
-    channelNames,
-    group?.channel_idx ?? null,
-  );
 
   const receptionTime = (r: Reception) => <TimeAgo iso={r.received_at} />;
 
@@ -379,16 +229,7 @@ export function PacketGroupDetail() {
                 <Field label={t("packets.col_event_type")}>
                   {group.event_type || "—"}
                 </Field>
-                <Field label={t("entities.channel")}>{channelDisplay}</Field>
-                <Field label={t("packets.col_source")}>
-                  {group.source_pubkey_prefix ? (
-                    <code className="font-mono text-xs">
-                      {group.source_pubkey_prefix}
-                    </code>
-                  ) : (
-                    <span className="opacity-50">—</span>
-                  )}
-                </Field>
+                <PacketLinks packet={group} channelNames={channelNames} />
                 <Field label={t("packets.packet_hash")}>
                   {group.packet_hash ? (
                     <code className="font-mono text-xs">
@@ -443,12 +284,10 @@ export function PacketGroupDetail() {
                         <div className="text-sm font-medium mb-1">
                           {"\u{1F4E1}"}{" "}
                           {first.observed_by ? (
-                            <Link
-                              to={`/nodes/${first.observed_by}`}
-                              className="link link-hover"
-                            >
-                              {displayName}
-                            </Link>
+                            <NodeRef
+                              publicKey={first.observed_by}
+                              name={displayName}
+                            />
                           ) : (
                             displayName
                           )}
@@ -470,7 +309,6 @@ export function PacketGroupDetail() {
                                 <PathFlow
                                   reception={r}
                                   sourcePrefix={sourcePrefix}
-                                  onBadgeOpen={openPathPopover}
                                 />
                               </div>
                               <div className="grid grid-cols-3 gap-2">
@@ -518,7 +356,6 @@ export function PacketGroupDetail() {
                                     <PathFlow
                                       reception={r}
                                       sourcePrefix={sourcePrefix}
-                                      onBadgeOpen={openPathPopover}
                                     />
                                   </td>
                                   <td className="w-16 text-right text-sm align-top">
@@ -554,88 +391,6 @@ export function PacketGroupDetail() {
           </div>
         </>
       )}
-
-      {popover &&
-        createPortal(
-          <div
-            ref={popoverRef}
-            data-testid="path-nodes-popover"
-            className="absolute z-[800] w-64 max-w-[90vw] max-h-[60vh] overflow-y-auto surface-floating"
-            style={{
-              left: popoverPos?.left ?? -9999,
-              top: popoverPos?.top ?? -9999,
-            }}
-          >
-            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-base-200 sticky top-0 bg-base-100 rounded-t-box">
-              <span className="text-xs font-semibold uppercase opacity-70">
-                {t("packets.path_nodes_title", { hash: popover.hash })}
-              </span>
-              <button
-                className="btn btn-xs btn-ghost btn-circle"
-                aria-label={t("common.close")}
-                onClick={() => setPopover(null)}
-              >
-                ✕
-              </button>
-            </div>
-            <div>
-              {popoverError ? (
-                <div className="p-3">
-                  <WarningBadge message={popoverError} />
-                </div>
-              ) : popoverNodes === null ? (
-                <div className="p-3">
-                  <Loading />
-                </div>
-              ) : popoverNodes.length === 0 ? (
-                <div className="px-3 py-4 text-sm opacity-70 text-center">
-                  {t("packets.path_no_nodes")}
-                </div>
-              ) : (
-                <ul className="menu menu-sm w-full">
-                  {popoverNodes.map((n) => (
-                    <li key={n.public_key}>
-                      <Link
-                        to={`/nodes/${n.public_key}`}
-                        onClick={() => setPopover(null)}
-                        data-testid="path-node-link"
-                        className="flex flex-col items-start gap-0"
-                      >
-                        <span className="text-sm">{resolveNodeName(n)}</span>
-                        <span className="font-mono text-xs opacity-70">
-                          {truncateKey(n.public_key, 16)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                  {moreCount > 0 && (
-                    <li>
-                      <Link
-                        to={`/nodes?pubkey_prefix=${popover.hash}`}
-                        onClick={() => setPopover(null)}
-                        data-testid="path-nodes-view-all"
-                        className="text-xs opacity-70"
-                      >
-                        {t("packets.path_nodes_more", {
-                          count: formatNumber(moreCount),
-                        })}
-                      </Link>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </div>
-            <Link
-              to={`/packets?path_node=${popover.hash}`}
-              onClick={() => setPopover(null)}
-              data-testid="path-node-packets"
-              className="link link-hover block px-3 py-2 text-xs border-t border-base-200"
-            >
-              {t("packets.path_node_packets", { hash: popover.hash })}
-            </Link>
-          </div>,
-          document.body,
-        )}
     </div>
   );
 }

@@ -55,7 +55,10 @@ export function TopologyLayer({
                   {from.name || from.public_key.slice(0, 12)}
                 </Link>
                 {" → "}
-                {to.name || to.public_key.slice(0, 12)}: {formatNumber(count)}
+                <Link to={`/nodes/${to.public_key}`}>
+                  {to.name || to.public_key.slice(0, 12)}
+                </Link>
+                : {formatNumber(count)}
               </div>
             ))}
             {link.snr_avg != null && (

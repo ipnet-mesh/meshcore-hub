@@ -1,5 +1,6 @@
 {
   "entities": {
+    "route": "Route",
     "home": "Startpagina",
     "dashboard": "Dashboard",
     "nodes": "Knooppunten",
@@ -30,6 +31,8 @@
     "menu": "Menu"
   },
   "common": {
+    "view_all": "Alles bekijken",
+    "remove_filter": "Filter verwijderen: {{label}}",
     "filter": "Filter",
     "filters": "Filters",
     "clear": "Wissen",
@@ -183,6 +186,10 @@
     "routes_empty": "Nog geen routes geconfigureerd."
   },
   "nodes": {
+    "related": "Gerelateerd aan dit knooppunt",
+    "packets_sent": "Verzonden pakketten",
+    "packets_heard": "Gehoorde pakketten",
+    "show_on_map": "Op kaart tonen",
     "filter_key_prefix": "Sleutelprefix",
     "observers_only": "Alleen waarnemers",
     "scan_to_add": "Scan om als contact toe te voegen",
@@ -221,6 +228,7 @@
     }
   },
   "messages": {
+    "find_sender": "Zoek knooppunten met de naam {{name}}",
     "type_direct": "Direct",
     "type_channel": "Kanaal",
     "type_contact": "Contact",
@@ -242,6 +250,7 @@
     }
   },
   "packets": {
+    "from_source": "Pakketten van deze afzender",
     "filter_event_type": "Gebeurtenistype",
     "filter_path_width": "Padbreedte",
     "breakdown_other": "Overig",
@@ -290,6 +299,7 @@
     "path_node_packets": "Pakketten via {{hash}} →"
   },
   "map": {
+    "node_not_on_map": "Dit knooppunt staat niet op de kaart: de locatie is onbekend, of een filter verbergt het.",
     "show_labels": "Toon labels",
     "infrastructure_only": "Alleen infrastructuur",
     "legend": "Legenda:",
@@ -335,6 +345,10 @@
     "optgroup_custom": "Aangepast"
   },
   "routes": {
+    "detail_title": "Routedetails",
+    "observers_all": "Telt pakketten die door een willekeurige waarnemer zijn gehoord.",
+    "heard_by": "Recente pakketten gehoord door",
+    "not_found": "Route niet gevonden. Deze is mogelijk verwijderd, of u heeft er geen toegang toe.",
     "title": "Routes",
     "add_route": "Route toevoegen",
     "edit_route": "Route bewerken",

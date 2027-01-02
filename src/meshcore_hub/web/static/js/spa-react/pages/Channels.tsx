@@ -3,13 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
-import { useAppConfig, hasRole } from "@/context/AppConfigContext";
+import { useAppConfig, useFeatures, hasRole } from "@/context/AppConfigContext";
 import { apiGet, apiPost, apiPut, apiDelete } from "@/utils/api";
 import { qk, invalidate } from "@/utils/queryKeys";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { Loading, ErrorAlert } from "@/components/Alerts";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
+import { messagesUrl, packetsUrl } from "@/utils/links";
 import { LinkRow } from "@/components/LinkRow";
 import { MeshQrCode } from "@/components/MeshQrCode";
 import { Modal } from "@/components/Modal";
@@ -63,12 +64,20 @@ function ChannelCard({
   onDelete,
 }: ChannelCardProps) {
   const { t } = useTranslation();
-  const messagesUrl = `/messages?channel_idx=${parseInt(channel.channel_hash, 16)}`;
+  const features = useFeatures();
+  const params = { channel_idx: parseInt(channel.channel_hash, 16) };
+  const packetsEnabled = features?.packets !== false;
+  const mainUrl =
+    features?.messages !== false
+      ? messagesUrl(params)
+      : packetsEnabled
+        ? packetsUrl(params)
+        : null;
 
   return (
     <LinkRow
       as="div"
-      to={messagesUrl}
+      to={mainUrl}
       className="card surface"
       data-testid="channel-card"
       data-channel-name={channel.name}
@@ -76,9 +85,13 @@ function ChannelCard({
       <div className="card-body flex-row gap-4">
         <div className="flex-1 min-w-0">
           <h2 className="card-title flex items-center gap-2">
-            <Link to={messagesUrl} className="link link-hover">
-              {channel.name}
-            </Link>
+            {mainUrl ? (
+              <Link to={mainUrl} className="link link-hover">
+                {channel.name}
+              </Link>
+            ) : (
+              channel.name
+            )}
             {oidcEnabled && (
               <span className="badge badge-primary badge-sm">
                 {channel.visibility}
@@ -94,6 +107,14 @@ function ChannelCard({
             <div className="font-mono text-xs opacity-70 mt-1 break-all select-all">
               {channel.key_hex.toLowerCase()}
             </div>
+          )}
+          {packetsEnabled && (
+            <Link
+              to={packetsUrl(params)}
+              className="link link-hover text-sm opacity-70 mt-1 inline-block"
+            >
+              {t("common.view_entity", { entity: t("entities.packets") })}
+            </Link>
           )}
           {isAdmin && (
             <div className="flex gap-2 mt-2">

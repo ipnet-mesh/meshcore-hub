@@ -44,7 +44,8 @@ test.describe("packets", () => {
     await page.goto("/packets");
     await expectListLoaded(page);
 
-    await page.getByTestId("list-row").first().click();
+    // The Time cell holds no link of its own, so the row handler navigates.
+    await page.getByTestId("list-row").first().locator("td").first().click();
     await expect(page).toHaveURL(/\/packets\/hash\//);
     await expect(page.locator('nav[aria-label="Breadcrumb"]')).toBeVisible();
   });

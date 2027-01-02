@@ -10,7 +10,12 @@ vi.mock("react-leaflet", () => ({
   TileLayer: () => null,
   Marker: () => null,
   Popup: () => null,
-  useMap: () => ({ fitBounds: () => {} }),
+  useMap: () => ({
+    setView: () => {},
+    getSize: () => ({ x: 0, y: 0 }),
+    latLngToContainerPoint: () => ({ x: 0, y: 0 }),
+    containerPointToLatLng: () => ({ lat: 0, lng: 0 }),
+  }),
 }));
 
 vi.mock("leaflet", () => ({
@@ -43,6 +48,55 @@ function mockNodeDetailApi() {
     throw new Error(`Unexpected: ${path}`);
   });
 }
+
+describe("NodeDetail links", () => {
+  it("leads to everything related to the node", async () => {
+    vi.spyOn(api, "apiGet").mockImplementation(async (path) => {
+      if (path.includes("/api/v1/nodes/")) {
+        return { ...NODE, lat: 1, lon: 2, is_observer: true };
+      }
+      if (path === "/api/v1/messages") {
+        return {
+          items: [
+            { text: "hi", received_at: "2024-01-01T00:00:00Z", packet_hash: "H1" },
+          ],
+        };
+      }
+      if (path === "/api/v1/routes") {
+        const route = { from_label: "A", enabled: true };
+        return {
+          items: [
+            { ...route, id: "r1", to_label: "B", route_nodes: [{ public_key: KEY }] },
+            { ...route, id: "r2", to_label: "C", route_nodes: [] },
+          ],
+        };
+      }
+      if (path.includes("/topology/")) return null;
+      return { items: [], total: 0 };
+    });
+    renderWithProviders(<NodeDetail />, {
+      route: `/nodes/${KEY}`,
+      routePath: "/nodes/:publicKey",
+    });
+    await screen.findByText("A → B");
+    await screen.findByText("hi");
+    const hrefs = screen
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        `/advertisements?route_type=all&public_key=${KEY}&observed_by=all`,
+        `/messages?pubkey_prefix=${KEY}&observed_by=all`,
+        `/packets?source=${KEY}&observed_by=all`,
+        `/packets?observed_by=${KEY}`,
+        `/map?node=${KEY}`,
+        "/packets/hash/H1",
+        "/routes/r1",
+      ]),
+    );
+    expect(hrefs).not.toContain("/routes/r2");
+  });
+});
 
 describe("NodeDetail", () => {
   it("shows a loading state before data resolves", () => {

@@ -85,7 +85,7 @@ test.describe("messages", () => {
     await expectListLoaded(page);
     const table = page.locator("table");
 
-    await expect(table.locator("span.observer-badge").first()).toBeVisible();
+    await expect(table.locator(".observer-badge").first()).toBeVisible();
 
     // Click a plain-text cell (Time) so the row handler navigates.
     await page.getByTestId("list-row").first().locator("td").nth(1).click();

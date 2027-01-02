@@ -24,10 +24,12 @@ import { NodeDisplay } from "@/components/NodeDisplay";
 import { CopyableValue } from "@/components/CopyableValue";
 import {
   ObserverFilter,
-  ObserverIcons,
+  ObserverList,
 } from "@/components/ObserverBadges";
 import { RouteTypeBadge } from "@/components/RouteTypeBadge";
 import { Loading } from "@/components/Alerts";
+import { NodeKeyRef } from "@/components/EntityLinks";
+import { LinkedFilters } from "@/components/LinkedFilters";
 import { LinkRow } from "@/components/LinkRow";
 import { ListResults } from "@/components/ListResults";
 import { ListToolbar } from "@/components/ListToolbar";
@@ -80,6 +82,8 @@ export function Advertisements() {
 
   const search = searchParams.get("search") ?? "";
   const adoptedBy = searchParams.get("adopted_by") ?? "";
+  const publicKey = searchParams.get("public_key") ?? "";
+  const packetHash = searchParams.get("packet_hash") ?? "";
   const routeType = searchParams.get("route_type") ?? "flood,transport_flood";
   const page = parseInt(searchParams.get("page") ?? "", 10) || 1;
   const limit = parseInt(searchParams.get("limit") ?? "", 10) || 20;
@@ -111,6 +115,8 @@ export function Advertisements() {
       order,
       routeType,
       adoptedBy,
+      publicKey,
+      packetHash,
       oidcEnabled: config.oidc_enabled,
       operatorRole: config.role_names?.operator || "operator",
       observedBy,
@@ -145,6 +151,8 @@ export function Advertisements() {
       };
       if (observedBy) apiParams.observed_by = observedBy;
       if (adoptedBy) apiParams.adopted_by = adoptedBy;
+      if (publicKey) apiParams.public_key = publicKey;
+      if (packetHash) apiParams.packet_hash = packetHash;
 
       const adData = await apiGet<ListResponse<Advertisement>>(
         "/api/v1/advertisements",
@@ -169,6 +177,9 @@ export function Advertisements() {
     search,
     adopted_by: adoptedBy,
     route_type: routeType,
+    public_key: publicKey,
+    packet_hash: packetHash,
+    observed_by: observerFilter.param,
     limit: String(limit),
   };
   const paginationParams = { ...headerParams, sort, order };
@@ -178,7 +189,7 @@ export function Advertisements() {
 
   const renderReceivers = (ad: Advertisement, variant: "mobile" | "desktop") => {
     if (ad.observers && ad.observers.length >= 1) {
-      return <ObserverIcons observers={ad.observers} />;
+      return <ObserverList observers={ad.observers} />;
     }
     if (ad.observed_by) {
       return (
@@ -204,7 +215,10 @@ export function Advertisements() {
 
       {filterPanel.open && (
         <div className="mb-4">
-          <FilterForm basePath="/advertisements">
+          <FilterForm
+            basePath="/advertisements"
+            keep={["public_key", "packet_hash"]}
+          >
             <FilterField label={t("common.search")}>
               <input
                 type="text"
@@ -257,6 +271,21 @@ export function Advertisements() {
       )}
 
       <ObserverFilter {...observerFilter.filter} />
+      <LinkedFilters
+        basePath="/advertisements"
+        filters={[
+          {
+            param: "public_key",
+            label: t("entities.node"),
+            value: <NodeKeyRef publicKey={publicKey} />,
+          },
+          {
+            param: "packet_hash",
+            label: t("entities.packet"),
+            value: packetHash,
+          },
+        ]}
+      />
 
       {items === null ? (
         !error && <Loading />

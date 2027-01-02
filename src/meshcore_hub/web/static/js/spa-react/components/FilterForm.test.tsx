@@ -123,3 +123,23 @@ describe("FilterForm clear navigation", () => {
     );
   });
 });
+
+describe("FilterForm linked filters", () => {
+  it("keeps them, and the observers, when another filter is applied", () => {
+    const Address = () => <output>{useLocation().search}</output>;
+    render(
+      <MemoryRouter
+        initialEntries={["/x?source=aa&old=1&observed_by=bb&page=2"]}
+      >
+        <FilterForm basePath="/x" keep={["source"]}>
+          <input name="search" defaultValue="hi" />
+        </FilterForm>
+        <Address />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.filter" }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "?search=hi&source=aa&observed_by=bb",
+    );
+  });
+});

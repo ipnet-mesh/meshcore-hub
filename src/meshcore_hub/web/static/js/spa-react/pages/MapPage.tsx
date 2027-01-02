@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { TFunction } from "i18next";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import type { MarkerCluster } from "leaflet.markercluster";
@@ -9,11 +9,14 @@ import {
   divIcon,
   latLngBounds,
   type DivIcon,
+  type LayerGroup,
   type Map as LeafletMap,
+  type Marker as LeafletMarker,
 } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 import { useAppConfig } from "@/context/AppConfigContext";
+import { useFilterPanel } from "@/hooks/useFilterPanel";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiGet } from "@/utils/api";
 import { qk } from "@/utils/queryKeys";
@@ -27,6 +30,7 @@ import {
 } from "@/utils/mapMath";
 import { FilterToggle, OperatorSelect } from "@/components/FilterForm";
 import { ErrorAlert, Loading } from "@/components/Alerts";
+import { MemberRef } from "@/components/EntityLinks";
 import { MarkerClusterGroup } from "@/components/MarkerClusterGroup";
 import { TopologyLayer } from "@/components/TopologyLayer";
 import { PageHeader } from "@/components/PageHeader";
@@ -38,15 +42,23 @@ import {
 import { IconMap } from "@/components/icons";
 
 const MAX_BOUNDS_RADIUS_KM = 20;
+/** Zoom level from which every node has its own marker. */
+const UNCLUSTERED_ZOOM = 15;
 const LINK_PERIODS = [1, 7, 30];
 const LINK_MIN_PACKETS = [1, 3, 10, 50];
 const DEFAULT_LINK_DAYS = 7;
 const DEFAULT_LINK_MIN_PACKETS = 3;
 const SNR_BANDS: SnrBand[] = ["strong", "fair", "weak", "unknown"];
 
+// The plugin's types target Leaflet 2; see MarkerClusterGroup.
+type ClusterGroup = LayerGroup & {
+  zoomToShowLayer(layer: LeafletMarker, callback: () => void): void;
+};
+
 interface MapNodeOwner {
   name: string;
   callsign: string | null;
+  profile_id?: string | null;
 }
 
 interface MapNode {
@@ -214,9 +226,11 @@ function NodePopup({
           <>
             <div className="opacity-70">{t("map.owner")}</div>
             <div>
-              {node.owner.callsign
-                ? `${node.owner.name} (${node.owner.callsign})`
-                : node.owner.name}
+              <MemberRef profileId={node.owner.profile_id}>
+                {node.owner.callsign
+                  ? `${node.owner.name} (${node.owner.callsign})`
+                  : node.owner.name}
+              </MemberRef>
             </div>
           </>
         )}
@@ -285,17 +299,24 @@ function MapController({
   filteredNodes,
   category,
   oidcEnabled,
+  hasFocus,
 }: {
   mapData: MapData;
   filteredNodes: MapNode[];
   category: string;
   oidcEnabled: boolean;
+  /** A single node is being shown, so leave the view to `NodeFocus`. */
+  hasFocus: boolean;
 }) {
   const map = useMap();
   const initialFitRef = useRef(false);
 
   useEffect(() => {
     if (!mapData) return;
+    if (hasFocus) {
+      initialFitRef.current = true;
+      return;
+    }
     if (!initialFitRef.current) {
       initialFitRef.current = true;
       fitInitialBounds(map, mapData, oidcEnabled);
@@ -323,9 +344,74 @@ function MapController({
         map.setView([center.lat, center.lon], 10);
       }
     }
-  }, [map, mapData, filteredNodes, category, oidcEnabled]);
+  }, [map, mapData, filteredNodes, category, oidcEnabled, hasFocus]);
 
   return null;
+}
+
+/** Centre on one node and open its popup. */
+function NodeFocus({
+  node,
+  markers,
+  clusters,
+}: {
+  node: MapNode;
+  markers: RefObject<Map<string, LeafletMarker>>;
+  clusters: RefObject<LayerGroup | null>;
+}) {
+  const map = useMap();
+  const { public_key: publicKey, lat, lon } = node;
+
+  useEffect(() => {
+    map.setView([lat, lon], UNCLUSTERED_ZOOM, { animate: false });
+    // Markers join the cluster group just after they are rendered.
+    const timer = setTimeout(() => {
+      const marker = markers.current.get(publicKey);
+      const group = clusters.current as ClusterGroup | null;
+      if (!marker || !group?.hasLayer(marker)) return;
+      group.zoomToShowLayer(marker, () => marker.openPopup());
+    });
+    return () => clearTimeout(timer);
+  }, [map, publicKey, lat, lon, markers, clusters]);
+
+  return null;
+}
+
+/** Map settings live in the address, so that a view can be shared. */
+function useMapParams() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const update = (name: string, value: string) =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(name, value);
+        else next.delete(name);
+        // Changing what is shown ends the focus on one node.
+        next.delete("node");
+        return next;
+      },
+      { replace: true },
+    );
+  const oneOf = (name: string, allowed: number[], fallback: number) => {
+    const value = Number(searchParams.get(name));
+    return allowed.includes(value) ? value : fallback;
+  };
+  return {
+    focusKey: searchParams.get("node")?.toLowerCase() ?? "",
+    category: searchParams.get("show") ?? "",
+    typeFilter: searchParams.get("type") ?? "",
+    operatorFilter: searchParams.get("adopted_by") ?? "",
+    showLabels: searchParams.get("labels") === "true",
+    showLinks: searchParams.get("links") === "true",
+    linkDays: oneOf("days", LINK_PERIODS, DEFAULT_LINK_DAYS),
+    linkMinPackets: oneOf(
+      "min_packets",
+      LINK_MIN_PACKETS,
+      DEFAULT_LINK_MIN_PACKETS,
+    ),
+    update,
+    clear: () => setSearchParams({}, { replace: true }),
+  };
 }
 
 export function MapPage() {
@@ -336,17 +422,29 @@ export function MapPage() {
   const oidcEnabled = config.oidc_enabled;
   const operatorRole = config.role_names?.operator || "operator";
 
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [category, setCategory] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
-  const [operatorFilter, setOperatorFilter] = useState("");
-  const [showLabels, setShowLabels] = useState(false);
+  const {
+    focusKey,
+    category,
+    typeFilter,
+    operatorFilter,
+    showLabels,
+    showLinks: linksRequested,
+    linkDays,
+    linkMinPackets,
+    update,
+    clear: clearFilters,
+  } = useMapParams();
   const topologyEnabled = config.features?.topology !== false;
-  const [showLinks, setShowLinks] = useState(false);
-  const [linkDays, setLinkDays] = useState(DEFAULT_LINK_DAYS);
-  const [linkMinPackets, setLinkMinPackets] = useState(
-    DEFAULT_LINK_MIN_PACKETS,
+  const showLinks = topologyEnabled && linksRequested;
+  const filterPanel = useFilterPanel(
+    category !== "" ||
+      typeFilter !== "" ||
+      operatorFilter !== "" ||
+      showLabels ||
+      showLinks,
   );
+  const markerRefs = useRef(new Map<string, LeafletMarker>());
+  const clusterRef = useRef<LayerGroup | null>(null);
 
   const mapQuery = useQuery({
     queryKey: qk.map.data({ adopted_by: operatorFilter || undefined }),
@@ -361,7 +459,7 @@ export function MapPage() {
     queryKey: qk.topology.links(linkParams),
     queryFn: ({ signal }) =>
       apiGet<TopologyLinks>("/api/v1/topology/links", linkParams, { signal }),
-    enabled: topologyEnabled && showLinks,
+    enabled: showLinks,
   });
   const links = showLinks ? linksQuery.data : undefined;
   const mapData = mapQuery.data ?? null;
@@ -395,11 +493,17 @@ export function MapPage() {
     [allNodes, category, typeFilter],
   );
 
+  const focusNode = filteredNodes.find((n) => n.public_key === focusKey);
+
   const markers = useMemo(
     () =>
       filteredNodes.map((node) => (
         <Marker
           key={node.public_key}
+          ref={(marker) => {
+            if (marker) markerRefs.current.set(node.public_key, marker);
+            else markerRefs.current.delete(node.public_key);
+          }}
           position={[node.lat, node.lon]}
           icon={createNodeIcon(node, oidcEnabled, showLabels)}
         >
@@ -410,16 +514,6 @@ export function MapPage() {
       )),
     [filteredNodes, oidcEnabled, showLabels],
   );
-
-  const clearFilters = () => {
-    setCategory("");
-    setTypeFilter("");
-    setOperatorFilter("");
-    setShowLabels(false);
-    setShowLinks(false);
-    setLinkDays(DEFAULT_LINK_DAYS);
-    setLinkMinPackets(DEFAULT_LINK_MIN_PACKETS);
-  };
 
   const debug = mapData?.debug ?? null;
   const nodeCount = allNodes.length;
@@ -456,20 +550,23 @@ export function MapPage() {
             {t("common.shown", { count: formatNumber(filteredCount) })}
           </span>
         )}
-        <FilterToggle
-          open={filterOpen}
-          onChange={() => setFilterOpen((open) => !open)}
-        />
+        <FilterToggle {...filterPanel} />
       </PageHeader>
 
-      {filterOpen && (
+      {focusKey && !focusNode && (
+        <div className="alert alert-warning mb-4">
+          {t("map.node_not_on_map")}
+        </div>
+      )}
+
+      {filterPanel.open && (
         <div className="flex gap-4 flex-wrap items-end mb-6">
           <div className="fieldset">
             <label className="fieldset-label">{t("common.show")}</label>
             <select
               className="select select-sm"
               value={category}
-              onChange={(e) => setCategory(e.currentTarget.value)}
+              onChange={(e) => update("show", e.currentTarget.value)}
             >
               <option value="">
                 {t("common.all_entity", { entity: t("entities.nodes") })}
@@ -484,7 +581,7 @@ export function MapPage() {
             <select
               className="select select-sm"
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.currentTarget.value)}
+              onChange={(e) => update("type", e.currentTarget.value)}
             >
               <option value="">{t("common.all_types")}</option>
               <option value="chat">{t("node_types.chat")}</option>
@@ -501,7 +598,7 @@ export function MapPage() {
               </label>
               <OperatorSelect
                 value={operatorFilter}
-                onChange={(e) => setOperatorFilter(e.currentTarget.value)}
+                onChange={(e) => update("adopted_by", e.currentTarget.value)}
                 profiles={operatorProfiles}
               />
             </div>
@@ -513,7 +610,9 @@ export function MapPage() {
                 type="checkbox"
                 className="checkbox checkbox-sm"
                 checked={showLabels}
-                onChange={(e) => setShowLabels(e.currentTarget.checked)}
+                onChange={(e) =>
+                  update("labels", e.currentTarget.checked ? "true" : "")
+                }
               />
             </label>
           </div>
@@ -526,7 +625,9 @@ export function MapPage() {
                   className="checkbox checkbox-sm"
                   data-testid="show-links"
                   checked={showLinks}
-                  onChange={(e) => setShowLinks(e.currentTarget.checked)}
+                  onChange={(e) =>
+                    update("links", e.currentTarget.checked ? "true" : "")
+                  }
                 />
               </label>
             </div>
@@ -541,7 +642,7 @@ export function MapPage() {
                   id="link-days"
                   className="select select-sm"
                   value={linkDays}
-                  onChange={(e) => setLinkDays(Number(e.currentTarget.value))}
+                  onChange={(e) => update("days", e.currentTarget.value)}
                 >
                   {LINK_PERIODS.map((days) => (
                     <option key={days} value={days}>
@@ -559,7 +660,7 @@ export function MapPage() {
                   className="select select-sm"
                   value={linkMinPackets}
                   onChange={(e) =>
-                    setLinkMinPackets(Number(e.currentTarget.value))
+                    update("min_packets", e.currentTarget.value)
                   }
                 >
                   {LINK_MIN_PACKETS.map((count) => (
@@ -597,10 +698,11 @@ export function MapPage() {
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
               <MarkerClusterGroup
+                ref={clusterRef}
                 showCoverageOnHover={false}
                 spiderfyOnMaxZoom
                 zoomToBoundsOnClick
-                disableClusteringAtZoom={15}
+                disableClusteringAtZoom={UNCLUSTERED_ZOOM}
                 maxClusterRadius={60}
                 iconCreateFunction={createClusterIcon}
               >
@@ -615,6 +717,14 @@ export function MapPage() {
                   filteredNodes={filteredNodes}
                   category={category}
                   oidcEnabled={oidcEnabled}
+                  hasFocus={focusNode !== undefined}
+                />
+              )}
+              {focusNode && (
+                <NodeFocus
+                  node={focusNode}
+                  markers={markerRefs}
+                  clusters={clusterRef}
                 />
               )}
             </MapContainer>

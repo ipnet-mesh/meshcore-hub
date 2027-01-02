@@ -21,7 +21,7 @@ test.describe("topology", () => {
 
     const bravo = page.getByTestId("list-row").filter({ hasText: "Bravo Node" });
     await expect(bravo).toContainText("Exact");
-    await bravo.locator('a[href="/packets?path_node=B2B0"]').click();
+    await bravo.locator('a[href^="/packets?path_node=B2B0"]').click();
     await expect(page).toHaveURL(/path_node=B2B0/);
     await expectListLoaded(page);
   });

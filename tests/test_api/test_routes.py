@@ -1303,6 +1303,7 @@ class TestGetRouteVisibility:
         data = resp.json()
         assert len(data["contributing_observers"]) == 1
         assert data["contributing_observers"][0]["node_id"] == obs.id
+        assert data["contributing_observers"][0]["public_key"] == obs.public_key
         assert data["contributing_observers"][0]["match_count"] == 1
         assert len(data["recent_matches"]) == 1
 

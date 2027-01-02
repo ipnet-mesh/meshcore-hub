@@ -407,6 +407,7 @@ class TestMapDataAdoptedNodes:
         assert data["adopted_center"] is not None
         assert data["adopted_center"]["lat"] == 40.0
         assert data["adopted_center"]["lon"] == -74.0
+        assert data["nodes"][0]["owner"]["profile_id"] == "profile-1"
 
     def test_map_data_adopted_center_null_when_no_adopted(
         self, web_app: Any, mock_http_client: MockHttpClient

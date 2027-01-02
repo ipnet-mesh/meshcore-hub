@@ -2,12 +2,14 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { IconFilter } from "@/components/icons";
 
-/** View settings that filtering or clearing leaves alone. */
-const VIEW_PARAMS = ["sort", "order", "limit"];
+/** Settings with their own controls, which filtering or clearing leaves alone. */
+const VIEW_PARAMS = ["sort", "order", "limit", "observed_by"];
 
 interface FilterFormProps {
   basePath: string;
   children: React.ReactNode;
+  /** Filters without a field here, which applying the others must not drop. */
+  keep?: string[];
   submitLabel?: string;
   clearLabel?: string;
 }
@@ -15,6 +17,7 @@ interface FilterFormProps {
 export function FilterForm({
   basePath,
   children,
+  keep = [],
   submitLabel,
   clearLabel,
 }: FilterFormProps) {
@@ -39,6 +42,9 @@ export function FilterForm({
       for (const v of formData.getAll(k)) {
         if (v) params.append(k, v as string);
       }
+    }
+    for (const [key, value] of filters) {
+      if (keep.includes(key)) params.append(key, value);
     }
     for (const [key, value] of view) params.append(key, value);
     const queryStr = params.toString();

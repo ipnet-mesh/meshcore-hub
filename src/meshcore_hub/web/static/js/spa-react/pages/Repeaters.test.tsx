@@ -142,7 +142,7 @@ describe("Repeaters", () => {
     renderWithProviders(<Repeaters />);
     await screen.findByText("Bravo");
     const [alpha, bravo] = screen.getAllByTestId("list-row");
-    expect(alpha.querySelector('a[href="/packets?path_node=AA"]')).not.toBeNull();
+    expect(alpha.querySelector('a[href="/packets?path_node=AA&observed_by=all"]')).not.toBeNull();
     expect(bravo.querySelector('a[href^="/packets"]')).toBeNull();
     expect(bravo).toHaveTextContent("BBBBBB");
     expect(bravo).toHaveTextContent("topology.status.inferred 75%");

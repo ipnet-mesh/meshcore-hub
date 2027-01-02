@@ -9,6 +9,10 @@ Fixes to lists, filters and links. There are no migrations or settings to change
 - **Sender names:** direct messages now show the sender's node name. Key prefixes were compared with the wrong letter case, so names were rarely found.
 - **Packet source:** advert packets now record their sender. Packets captured before the upgrade stay blank until they age out.
 - **Lists:** filtering keeps your sorting and page size, rows can be opened by keyboard or in a new tab, and lists no longer go blank while loading.
+- **Links:** packets, messages, adverts, nodes, channels, routes, members and the dashboard now link to everything related to them. Path hops and observer counts open a list of the nodes behind them.
+- **Route pages:** each monitored route has its own page at `/routes/<id>`.
+- **Shareable views:** map settings and the observer filter are now part of the page address. Opening a shared link doesn't change your own saved observers.
+- **Restricted channels:** filtering `GET /api/v1/packets` by `public_key` or `pubkey_prefix` no longer returns packets on channels the viewer can't see, which revealed who sent them.
 - **Short node addresses:** `/n/<prefix>` ignores letter case, and lists the matching nodes when there are several.
 
 ## v0.23.0

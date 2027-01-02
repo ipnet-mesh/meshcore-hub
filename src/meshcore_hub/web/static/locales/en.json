@@ -1,5 +1,6 @@
 {
   "entities": {
+    "route": "Route",
     "home": "Home",
     "dashboard": "Dashboard",
     "nodes": "Nodes",
@@ -30,6 +31,8 @@
     "menu": "Menu"
   },
   "common": {
+    "view_all": "View all",
+    "remove_filter": "Remove filter: {{label}}",
     "filter": "Filter",
     "filters": "Filters",
     "clear": "Clear",
@@ -183,6 +186,10 @@
     "routes_empty": "No routes configured yet."
   },
   "nodes": {
+    "related": "Related to this node",
+    "packets_sent": "Packets sent",
+    "packets_heard": "Packets heard",
+    "show_on_map": "Show on map",
     "filter_key_prefix": "Key prefix",
     "observers_only": "Observers only",
     "scan_to_add": "Scan to add as contact",
@@ -221,6 +228,7 @@
     }
   },
   "messages": {
+    "find_sender": "Search nodes named {{name}}",
     "type_direct": "Direct",
     "type_channel": "Channel",
     "type_contact": "Contact",
@@ -242,6 +250,7 @@
     }
   },
   "packets": {
+    "from_source": "Packets from this sender",
     "filter_event_type": "Event Type",
     "filter_path_width": "Path Width",
     "breakdown_other": "Other",
@@ -290,6 +299,7 @@
     "path_node_packets": "Packets through {{hash}} →"
   },
   "map": {
+    "node_not_on_map": "This node is not on the map: it has no known location, or a filter hides it.",
     "show_labels": "Show Labels",
     "infrastructure_only": "Infrastructure Only",
     "legend": "Legend:",
@@ -335,6 +345,10 @@
     "optgroup_custom": "Custom"
   },
   "routes": {
+    "detail_title": "Route Detail",
+    "observers_all": "Counts packets heard by any observer.",
+    "heard_by": "Recent packets heard by",
+    "not_found": "Route not found. It may have been deleted, or you may not have access to it.",
     "title": "Routes",
     "add_route": "Add Route",
     "edit_route": "Edit Route",

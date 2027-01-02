@@ -208,6 +208,7 @@ class ContributingObserver(BaseModel):
     """An observer that contributed matching receptions."""
 
     node_id: str
+    public_key: Optional[str] = None
     name: Optional[str] = None
     match_count: int = 0
 

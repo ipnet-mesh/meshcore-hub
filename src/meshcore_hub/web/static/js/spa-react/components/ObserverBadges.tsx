@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { NodeRef } from "@/components/EntityLinks";
+import { FloatingPanel } from "@/components/FloatingPanel";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { formatNumber, truncateKey } from "@/utils/format";
 
@@ -9,19 +12,43 @@ interface Observer {
   public_key: string;
 }
 
-export function ObserverIcons({ observers }: { observers: Observer[] }) {
+/** Number of observers; opens the list of them. */
+export function ObserverList({ observers }: { observers: Observer[] }) {
+  const { t } = useTranslation();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (!observers || observers.length === 0) return null;
   const names = observers.map(
     (o) => o.tag_name || o.name || truncateKey(o.public_key, 8),
   );
-  const tooltip = names.join(", ");
   return (
-    <span
-      className="badge badge-sm badge-primary observer-badge"
-      title={tooltip}
-    >
-      {formatNumber(observers.length)}
-    </span>
+    <>
+      <button
+        type="button"
+        className="badge badge-sm badge-primary observer-badge cursor-pointer"
+        title={names.join(", ")}
+        aria-haspopup="dialog"
+        aria-expanded={anchor !== null}
+        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+      >
+        {formatNumber(observers.length)}
+      </button>
+      {anchor && (
+        <FloatingPanel
+          anchor={anchor}
+          onClose={() => setAnchor(null)}
+          label={t("common.observers")}
+          data-testid="observer-list"
+        >
+          <ul className="p-3 space-y-1 text-sm">
+            {observers.map((observer, i) => (
+              <li key={`${observer.public_key}-${i}`} className="truncate">
+                <NodeRef publicKey={observer.public_key} name={names[i]} />
+              </li>
+            ))}
+          </ul>
+        </FloatingPanel>
+      )}
+    </>
   );
 }
 
@@ -42,7 +69,10 @@ export function ObserverFilter({
 }: ObserverFilterProps) {
   const { t } = useTranslation();
   // A region may hold a single observer, so its codes must stay reachable.
-  if (areas.length === 0 && observers.length < 2) return null;
+  // A choice that is in force must stay removable too.
+  if (areas.length === 0 && observers.length < 2 && selected.length === 0) {
+    return null;
+  }
   return (
     <div className="mb-4">
       <MultiSelect

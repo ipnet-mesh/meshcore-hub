@@ -13,16 +13,19 @@ import { divIcon, point as leafletPoint } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { ErrorAlert, Loading, SuccessAlert } from "@/components/Alerts";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { FeatureLink, PacketRef } from "@/components/EntityLinks";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CopyableValue } from "@/components/CopyableValue";
 import { IconEdit, IconNodes, IconPlus, IconTrash } from "@/components/icons";
 import { MeshQrCode } from "@/components/MeshQrCode";
 import { RelayActivity } from "@/components/RelayActivity";
+import { NodeLinks, NodeMessages, NodeRoutes } from "@/components/NodeRelated";
 import { Modal } from "@/components/Modal";
 import { NotFoundState } from "@/components/NotFoundState";
 import { hasRole, useAppConfig } from "@/context/AppConfigContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiDelete, apiGet, apiPost, apiPut, isAbortError } from "@/utils/api";
+import { mapUrl } from "@/utils/links";
 import { qk, invalidate } from "@/utils/queryKeys";
 import { typeEmoji, truncateKey, useFormatDateTime } from "@/utils/format";
 
@@ -48,6 +51,7 @@ interface NodeDetailData {
   last_seen: string | null;
   tags: NodeTag[] | null;
   adopted_by: AdoptionInfo | null;
+  is_observer?: boolean;
 }
 
 interface AdvertisementItem {
@@ -56,6 +60,7 @@ interface AdvertisementItem {
   observed_by: string | null;
   observer_name: string | null;
   observer_tag_name: string | null;
+  packet_hash?: string | null;
 }
 
 interface AdvertisementListResponse {
@@ -510,7 +515,13 @@ export function NodeDetailPage() {
           {hasCoords && (
             <div>
               <span className="opacity-70">{t("common.location")}:</span>{" "}
-              {lat}, {lon}
+              <FeatureLink
+                feature="map"
+                to={mapUrl({ node: node.public_key })}
+                title={t("nodes.show_on_map")}
+              >
+                {lat}, {lon}
+              </FeatureLink>
             </div>
           )}
         </div>
@@ -694,6 +705,12 @@ export function NodeDetailPage() {
         <div className="mb-6">{publicKeyCard}</div>
       )}
 
+      <NodeLinks
+        publicKey={node.public_key}
+        isObserver={node.is_observer === true}
+        onMap={hasCoords}
+      />
+
       {config.features?.topology !== false && (
         <RelayActivity publicKey={node.public_key} />
       )}
@@ -724,7 +741,9 @@ export function NodeDetailPage() {
                       return (
                         <tr key={adv.observed_by ? `${adv.observed_by}-${adv.received_at}` : idx}>
                           <td className="text-xs whitespace-nowrap">
-                            {formatDateTime(adv.received_at)}
+                            <PacketRef hash={adv.packet_hash}>
+                              {formatDateTime(adv.received_at)}
+                            </PacketRef>
                           </td>
                           <td>
                             {adv.adv_type ? (
@@ -781,6 +800,9 @@ export function NodeDetailPage() {
             )}
           </div>
         </div>
+
+        <NodeMessages publicKey={node.public_key} />
+        <NodeRoutes publicKey={node.public_key} />
 
         <div className="card surface">
           <div className="card-body">
