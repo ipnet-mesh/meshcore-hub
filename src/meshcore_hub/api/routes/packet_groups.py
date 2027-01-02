@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import ColumnElement, Select, asc, desc, func, or_, select
 from sqlalchemy.orm import aliased, selectinload
 
 from meshcore_hub.api.auth import RequireRead
@@ -105,41 +105,34 @@ def list_packet_groups(
     if since is None:
         since = datetime.now(timezone.utc) - timedelta(days=SEARCH_DEFAULT_WINDOW_DAYS)
 
-    ObserverNode = aliased(Node)
-
     # ── Phase 1: GROUP BY packet_hash to paginate over distinct groups ────────
-    group_query = (
-        select(
-            RawPacket.packet_hash,
-            func.count(RawPacket.id).label("reception_count"),
-            func.count(RawPacket.observer_node_id.distinct()).label("observer_count"),
-            func.min(RawPacket.received_at).label("first_seen"),
-            func.max(RawPacket.path_hash_bytes).label("path_hash_bytes"),
-        )
-        .outerjoin(ObserverNode, RawPacket.observer_node_id == ObserverNode.id)
-        .where(RawPacket.packet_hash.is_not(None))
-        .where(RawPacket.received_at >= since)
-    )
+    where: list[ColumnElement[bool]] = [
+        RawPacket.packet_hash.is_not(None),
+        RawPacket.received_at >= since,
+    ]
+    having: list[ColumnElement[bool]] = []
 
     if search:
         pattern = f"%{search}%"
-        group_query = group_query.where(
+        tagged = select(NodeTag.node_id).where(
+            NodeTag.key == "name", NodeTag.value.ilike(pattern)
+        )
+        where.append(
             or_(
                 RawPacket.packet_hash.ilike(pattern),
-                ObserverNode.name.ilike(pattern),
-                ObserverNode.id.in_(
-                    select(NodeTag.node_id).where(
-                        NodeTag.key == "name", NodeTag.value.ilike(pattern)
+                RawPacket.observer_node_id.in_(
+                    select(Node.id).where(
+                        or_(Node.name.ilike(pattern), Node.id.in_(tagged))
                     )
                 ),
             )
         )
 
     if event_type:
-        group_query = group_query.where(RawPacket.event_type == event_type)
+        where.append(RawPacket.event_type == event_type)
 
     if channel_idx is not None:
-        group_query = group_query.where(RawPacket.channel_idx == channel_idx)
+        where.append(RawPacket.channel_idx == channel_idx)
 
     if path_node:
         prefix = path_node.upper()
@@ -156,19 +149,19 @@ def list_packet_groups(
         )
         if until:
             relayed = relayed.where(PacketPathHop.received_at <= until)
-        group_query = group_query.where(
+        where += [
             RawPacket.packet_hash.in_(relayed.correlate(None)),
             # Paths on channels the viewer cannot see are redacted; matching
             # on them here would disclose which repeaters they crossed.
             visible_packet_clause(visible_indices),
-        )
+        ]
 
     if source:
         # Senders are redacted on those channels too.
-        group_query = group_query.where(
+        where += [
             sender_prefix_clause(RawPacket.source_pubkey_prefix, source),
             visible_packet_clause(visible_indices),
-        )
+        ]
 
     if observed_by:
         # Match whole groups, so the reception counts still cover everyone.
@@ -183,46 +176,64 @@ def list_packet_groups(
         )
         if until:
             heard = heard.where(RawPacket.received_at <= until)
-        group_query = group_query.where(
-            RawPacket.packet_hash.in_(heard.correlate(None))
-        )
+        where.append(RawPacket.packet_hash.in_(heard.correlate(None)))
 
     if until:
-        group_query = group_query.where(RawPacket.received_at <= until)
-
-    group_query = group_query.group_by(RawPacket.packet_hash)
+        where.append(RawPacket.received_at <= until)
 
     if route_type:
         # Receptions can differ, so test the group and keep its counts complete.
         types = [t.strip().lower() for t in route_type.split(",") if t.strip()]
-        group_query = group_query.having(func.bool_or(RawPacket.route_type.in_(types)))
+        having.append(func.bool_or(RawPacket.route_type.in_(types)))
 
     if path_hash_bytes is not None:
-        group_query = group_query.having(
-            func.max(RawPacket.path_hash_bytes) == path_hash_bytes
-        )
-
-    count_query = select(func.count()).select_from(group_query.subquery())
-    total = session.execute(count_query).scalar() or 0
+        having.append(func.max(RawPacket.path_hash_bytes) == path_hash_bytes)
 
     sort_exprs: dict[str, Any] = {
         "time": func.min(RawPacket.received_at),
         "event_type": func.min(RawPacket.event_type),
         "reception_count": func.count(RawPacket.id),
     }
-    sort_col = sort_exprs[sort]
-    group_query = group_query.order_by(
-        desc(sort_col) if order == "desc" else asc(sort_col)
-    )
-    group_query = group_query.offset(offset).limit(limit)
 
-    group_rows = session.execute(group_query).all()
-    # packet_hash is never None here (group_query filters is_not(None)); the
-    # explicit guard + annotation narrows the type for downstream dict lookups.
-    hashes: list[str] = [r.packet_hash for r in group_rows if r.packet_hash is not None]
+    def groups(*columns: Any) -> Select[Any]:
+        return (
+            select(RawPacket.packet_hash, *columns)
+            .where(*where)
+            .group_by(RawPacket.packet_hash)
+            .having(*having)
+        )
+
+    # Only what sorting needs: this covers every group in the window, so the
+    # counts below are left to the page that is shown.
+    direction = desc if order == "desc" else asc
+    page_rows = session.execute(
+        groups(func.count().over().label("total"))
+        .order_by(direction(sort_exprs[sort]), RawPacket.packet_hash)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    if page_rows:
+        total = page_rows[0].total
+    elif offset:
+        # Past the last page, so no row carries the total.
+        total = (
+            session.scalar(select(func.count()).select_from(groups().subquery())) or 0
+        )
+    else:
+        total = 0
+    hashes: list[str] = [row.packet_hash for row in page_rows]
 
     if not hashes:
         return GroupedPacketList(items=[], total=total, limit=limit, offset=offset)
+
+    group_rows = session.execute(
+        groups(
+            func.count(RawPacket.id).label("reception_count"),
+            func.count(RawPacket.observer_node_id.distinct()).label("observer_count"),
+            func.min(RawPacket.received_at).label("first_seen"),
+            func.max(RawPacket.path_hash_bytes).label("path_hash_bytes"),
+        ).where(RawPacket.packet_hash.in_(hashes))
+    ).all()
 
     # ── Phase 2: Lightweight metadata fetch — no raw_hex, no decoded ──────────
     meta_query = (
@@ -250,6 +261,8 @@ def list_packet_groups(
             representative[row.packet_hash] = row
 
     group_counts = {r.packet_hash: r for r in group_rows}
+    # Retention may have removed a packet since the page was picked.
+    hashes = [h for h in hashes if h in group_counts]
 
     items = []
     for h in hashes:
